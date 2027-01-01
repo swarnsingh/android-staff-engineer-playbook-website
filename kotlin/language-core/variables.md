@@ -36,7 +36,7 @@ A read-only binding reduces reassignment, but shared data still needs safe publi
 4. **Scala (2003).** `val` and `var` distinction at the language level (the source of Kotlin's syntax). Read-only as default.
 5. **C# 6.0 (2015).** Read-only auto-properties (`public string Name { get; }`), making "immutable after construction" idiomatic.
 6. **Kotlin 1.0 (2016).** `val`/`var` as the foundational distinction; `lateinit var` for deferred initialization; `const val` for compile-time constants.
-7. **Kotlin 1.7 (2022).** Improved smart-cast and contracts for `lateinit` properties.
+7. **Kotlin 1.2 (2017).** `lateinit` extended to top-level properties and local variables, and `isInitialized` added for checking a `lateinit` property ([What's new in Kotlin 1.2](https://kotlinlang.org/docs/whatsnew12.html#lateinit-top-level-properties-and-local-variables)).
 
 The arc: from "default mutable" (Java, C) to "default read-only" (Scala, Kotlin), with Kotlin specifically choosing the shortest possible keywords to make the right default also the most ergonomic.
 
@@ -677,11 +677,11 @@ External:
 
 ### Official verification references
 
-- [Primary documentation or owning implementation](https://dagger.dev/hilt/android-entry-point.html)
-- [Primary documentation or owning implementation](https://developer.android.com/topic/performance/vitals/anr)
-- [Primary documentation or owning implementation](https://developer.android.com/training/data-storage/room#database)
-- [Primary documentation or owning implementation](https://docs.oracle.com/javase/specs/jls/se17/html/jls-12.html#jls-12.4.2)
-- [Primary documentation or owning implementation](https://github.com/JetBrains/kotlin/blob/v2.2.21/libraries/stdlib/jvm/src/kotlin/util/LazyJVM.kt)
-- [Primary documentation or owning implementation](https://kotlinlang.org/docs/collections-overview.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/docs/compatibility-guide-17.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/docs/data-classes.html)
+- [Hilt: Android entry points](https://dagger.dev/hilt/android-entry-point.html)
+- [Android Developers: ANRs](https://developer.android.com/topic/performance/vitals/anr)
+- [Android Developers: Room database](https://developer.android.com/training/data-storage/room#database)
+- [Java Language Specification 12.4.2: detailed initialization procedure](https://docs.oracle.com/javase/specs/jls/se17/html/jls-12.html#jls-12.4.2)
+- [Kotlin stdlib source: LazyJVM.kt (v2.2.21)](https://github.com/JetBrains/kotlin/blob/v2.2.21/libraries/stdlib/jvm/src/kotlin/util/LazyJVM.kt)
+- [Kotlin docs: Collections overview](https://kotlinlang.org/docs/collections-overview.html)
+- [Compatibility guide for Kotlin 1.7.0](https://kotlinlang.org/docs/compatibility-guide-17.html)
+- [Kotlin docs: Data classes](https://kotlinlang.org/docs/data-classes.html)

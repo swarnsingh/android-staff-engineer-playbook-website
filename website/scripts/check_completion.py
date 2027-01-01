@@ -56,8 +56,12 @@ def check(source_root=None):
  assert len(retired)==1084 and len({r.get('id') for r in retired})==1084,'Retired resync inventory changed'
  for fix in retired:
   raw=(ROOT/fix['path']).read_text()
-  # Either the source carries the replacement, or it rewrote the reviewed original wording further.
-  assert fix['new'] in raw or fix['old'] not in raw,('Retired correction neither present nor superseded',fix['id'])
+  # A later merge may preserve the fix in a different shape, such as a reordered catch chain.
+  if 'merged_source_excerpt' in fix:
+   excerpt=fix['merged_source_excerpt']
+   assert excerpt and raw.count(excerpt)==1,('Updated source evidence missing or ambiguous',fix['id'])
+  else:
+   assert fix['new'] in raw or fix['old'] not in raw,('Retired correction neither present nor superseded',fix['id'])
  sync=json.loads((ROOT/'website/content/corrections-zz-observability-source-sync.json').read_text())
  expected_paths={'android/networking-and-security/retrofit-and-okhttp.md','android/performance/anrs.md','android/performance/memory-management-and-leaks.md'}
  assert len(sync)==3 and {r['path'] for r in sync}==expected_paths, 'Merged PR #72 sync scope changed'
@@ -120,7 +124,7 @@ def check(source_root=None):
  topic_pairs=[c for p in browser['pages'] if audit_tree(p['href'])=='leadership' for v in p['preservation']['views'] for c in v.get('pairChecks',[])]
  assert len(topic_pairs)==46 and all(c['ok'] for c in topic_pairs), 'Leadership original Q&A pairing failed'
  # Kotlin/Android and Fundamentals counts are fixed; newer trees add pairs that must all pass.
- assert len(core_pairs)==932 and len(fundamentals_pairs)==130 and all(c['ok'] for c in pairs),'Question/answer pairing failed'
+ assert len(core_pairs)==935 and len(fundamentals_pairs)==130 and all(c['ok'] for c in pairs),'Question/answer pairing failed'
  kotlin=json.loads((ux/'kotlin-validation.json').read_text())
  assert kotlin['status']=='passed' and kotlin['checks']['assertions']==27
  assert kotlin['fixture_sha256']==digest((ROOT/'website/tests/FundamentalsRegression.kt').read_text())

@@ -4,23 +4,23 @@
 
 Process Death (System-Initiated Process Death) is the most defining characteristic of the Android operating system. It is the mechanism by which Android reclaims memory to keep the device functioning smoothly.
 
-When your app goes into the background, Android does not pause it; it places it on death row. If another app (like a heavy 3D game or the Camera) requests more RAM than is available, the Android Low Memory Killer (LMK) will brutally assassinate your app's entire Linux process without warning. 
+When your app is in the background, its process becomes a candidate for reclamation. If the system needs memory (for a heavy 3D game or the camera, for example), it can kill your app's entire Linux process without warning.
 
-When the user navigates back to your app via the Recents menu, they expect to see exactly what they were looking at. **State Restoration** is the architectural magic trick required to recreate the UI from ashes, giving the user the illusion that the app was running the whole time.
+When the user navigates back to your app via the Recents menu, they expect to see exactly what they were looking at. **State Restoration** is the work of recreating the UI so that it looks as if the app had been running the whole time.
 
 ## Why It Matters
 
-Failure to handle Process Death is the number one cause of 1-star reviews for "random crashes." 
+Failure to handle Process Death shows up as lost input and hard-to-reproduce crashes after the user has spent time in another app.
 
-If a user fills out 9 fields of a 10-field checkout form, opens their banking app to check their balance, and then returns to your app, your app will likely have been killed by the OS. If you did not implement State Restoration, the form will be blank. The user will be furious. 
+If a user fills out 9 fields of a 10-field checkout form, opens their banking app to check their balance, and then returns to your app, the OS may have killed your app's process. Form state that lived only in memory (for example, in a plain `ViewModel`) is then gone.
 
-If you stored the user's Auth Token in a simple Kotlin `object` (Singleton) instead of saving it properly, when the app is recreated, the token will be `null`, and the app will instantly crash with a `NullPointerException` when it tries to make a network request.
+If the only copy of the user's auth token was in a Kotlin `object` (Singleton), it is `null` in the new process. Code that assumes it is set, for example with `!!`, crashes; other code may send an unauthenticated request.
 
 ## Historical Context
 
 In desktop operating systems (Windows, macOS), there is a swap file. When RAM fills up, idle memory is written to the hard drive (disk swapping). This keeps the app alive, but it is slow and ruins SSD lifespans. 
 
-Mobile devices historically had terrible flash storage and tiny batteries. Disk swapping was impossible. Android's architects decided that instead of swapping, they would just mercilessly kill idle apps. To make this acceptable to users, they invented the `Bundle` and `onSaveInstanceState()`—a way for an app to serialize a few kilobytes of critical state to the OS just before it is sent to the background, so it can be resurrected later.
+Mobile devices historically had terrible flash storage and tiny batteries. Disk swapping was impossible. Android's architects decided that instead of swapping, they would kill idle apps. To make this acceptable to users, they invented the `Bundle` and `onSaveInstanceState()`—a way for an app to serialize a few kilobytes of critical state to the OS just before it is sent to the background, so it can be resurrected later.
 
 ## First Principles
 
@@ -66,7 +66,7 @@ You cannot test this simply by putting your app in the background. You must simu
 2. Press the Home button (put app in background).
 3. In Android Studio Logcat, click the red **"Terminate Application"** button (or use ADB: `adb shell am kill com.your.package`).
 4. Re-open the app from the Recents menu.
-5. Watch it crash because you didn't implement State Restoration.
+5. Check what came back. Missing State Restoration can show up as empty fields, a reset screen or a crash.
 
 ## Architecture
 
@@ -97,25 +97,29 @@ sequenceDiagram
 
 Historically, saving state required overriding `onSaveInstanceState` in the Activity and manually managing keys. Today, Jetpack provides [SavedStateHandle](savedstatehandle.md), which injects the OS Bundle directly into your ViewModel.
 
+**Versions:** Kotlin · `SavedStateHandle.getStateFlow` needs Lifecycle 2.5.0+ · Tested: Kotlin 2.4.21, Lifecycle 2.11.0 (JVM test of the values only; process death itself not simulated)
+
 ```kotlin
 // The ViewModel survives Configuration Changes, but dies during Process Death.
-// SavedStateHandle survives BOTH.
+// Saved SavedStateHandle values survive both, as long as the task survives.
 class CheckoutViewModel(
     private val savedStateHandle: SavedStateHandle,
     private val api: PaymentApi
 ) : ViewModel() {
 
     // 1. We bind our StateFlow directly to the OS Bundle.
-    // If the process dies and restarts, this will automatically initialize 
-    // with the saved string instead of an empty string!
+    // After system-initiated process death, this starts with the saved string
+    // instead of an empty string.
     val userDraftNotes = savedStateHandle.getStateFlow("draft_notes", "")
 
     fun updateNotes(notes: String) {
-        // 2. We save it to the handle. It is instantly ready for the LMK.
+        // 2. Updates memory now; persisted when the Activity next stops.
         savedStateHandle["draft_notes"] = notes
     }
 }
 ```
+
+Saved state is captured when the host Activity stops. A value written while the Activity is already stopped (for example by a background response) is lost on process death unless the Activity starts and stops again first. Saved state is also discarded when the task goes away: the user force-stops the app or removes it from Recents, or the device reboots. Put data that must survive these in durable storage.
 
 ## Tradeoffs
 
@@ -152,15 +156,15 @@ A saved-state `Bundle` crosses Binder. The currently 1 MB transaction buffer is 
 
 ## Staff Engineer Thinking
 
-When reviewing code, a Staff engineer aggressively audits for Process Death survival:
+When reviewing code, a Staff engineer audits for Process Death survival:
 
 1. **Test the actual boundary.** Background the app, kill its background process with `adb shell am kill <package>`, then restore its task from Recents and inspect restored state. “Don't keep activities” tests Activity recreation while the process survives; force-stop changes task/package behavior and is a separate test.
 2.  **Are we relying on singletons for transient state?** If a feature relies on data passed between screens via a global `object` variable, it is fundamentally broken. I will demand the data be passed via Jetpack Navigation SafeArgs (which survive Process Death automatically) or written to a database.
-3.  **Is the "Cold Start" optimized?** When recovering from Process Death, the user expects to instantly see the screen they were on. If the `Application.onCreate()` is bloated with 30 library initializations, the restoration will take 5 seconds. I will aggressively push library initialization to background threads (e.g., using Jetpack App Startup).
+3.  **Is the "Cold Start" optimized?** When recovering from Process Death, the user expects to instantly see the screen they were on. If the `Application.onCreate()` is bloated with 30 library initializations, the restoration will take 5 seconds. I will push library initialization to background threads (e.g., using Jetpack App Startup).
 
 ## Common Misconceptions
 
-- **"ViewModels protect me from Process Death."** **FALSE.** This is the most dangerous misconception in modern Android. ViewModels ONLY survive Configuration Changes (rotation). If the process dies, the ViewModel is garbage collected along with the rest of the JVM. You MUST use `SavedStateHandle` to survive Process Death.
+- **"ViewModels protect me from Process Death."** **FALSE.** This is the most dangerous misconception in modern Android. ViewModels ONLY survive Configuration Changes (rotation). If the process dies, the ViewModel disappears along with the rest of the process. You MUST use `SavedStateHandle` to survive Process Death.
 - **"I can just save everything to SharedPreferences in `onStop()`."** While you *can* do this, it is disk I/O on the main thread, which can cause Jank. More importantly, transient UI state (like the scroll position of a list or draft text) belongs in memory (the Bundle), not permanently on disk.
 
 ## Probing Questions
@@ -198,5 +202,7 @@ When reviewing code, a Staff engineer aggressively audits for Process Death surv
 
 ### Official verification references
 
-- [Primary documentation or owning implementation](https://developer.android.com/guide/components/activities/parcelables-and-bundles)
-- [Primary documentation or owning implementation](https://developer.android.com/guide/components/activities/process-lifecycle)
+- [Parcelables and Bundles: transaction buffer limits](https://developer.android.com/guide/components/activities/parcelables-and-bundles)
+- [Processes and app lifecycle](https://developer.android.com/guide/components/activities/process-lifecycle)
+- [Saved State module for ViewModel: when state is captured](https://developer.android.com/topic/libraries/architecture/viewmodel/viewmodel-savedstate)
+- [Saving UI states: what survives each kind of dismissal](https://developer.android.com/topic/libraries/architecture/saving-states)

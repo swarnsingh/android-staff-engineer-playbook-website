@@ -93,9 +93,11 @@ The declarative path, available since Android 7.0 (API 24), puts pins in XML. Ve
 - No conditional pinning by host header or path — only by domain.
 - It cannot cover a network stack that ignores the app's Network Security Config; verify WebView and other stacks on the Android versions you support.
 
----
+### Android platform trust defaults
 
-**Android platform trust defaults:** Android 16 makes Certificate Transparency (CT) available as opt-in. On Android 17 and later, apps targeting API 37 or higher have CT and Encrypted Client Hello (ECH) enabled by default in Network Security Config. CT checks certificate logging, and the result depends on configuration and trust anchors. ECH encrypts SNI when the networking library, server and DNS support negotiation. Other connection metadata, including the destination IP, remains visible. A bundled TLS stack may handle these settings independently. Test custom trust anchors, hostname validation, CT and ECH separately across the supported OS and networking-stack matrix. [Android 17 target changes](https://developer.android.com/about/versions/17/behavior-changes-17)
+Android 16 makes Certificate Transparency (CT) available as opt-in. On Android 17 and later, apps targeting API 37 or higher have CT and Encrypted Client Hello (ECH) enabled by default in Network Security Config. CT checks certificate logging, and the result depends on configuration and trust anchors. ECH encrypts SNI when the networking library, server and DNS support negotiation. Other connection metadata, including the destination IP, remains visible. A bundled TLS stack may handle these settings independently. Test custom trust anchors, hostname validation, CT and ECH separately across the supported OS and networking-stack matrix. [Android 17 target changes](https://developer.android.com/about/versions/17/behavior-changes-17)
+
+---
 
 ## 4. Programmatic Pinning with OkHttp (For Custom Stacks)
 

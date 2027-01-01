@@ -55,6 +55,70 @@ Because `UserProfile` can recompose, the inline call can send duplicate analytic
 - **Use Case:** You want to publish Compose state to non-Compose code only after a successful recomposition has applied.
 - **Mental Model:** A final stamp of approval. It runs after a successful recomposition has applied its changes; it is not a guarantee that pixels have already been drawn.
 
+### 5. `rememberUpdatedState` (The Latest-Value Reference)
+- **Use Case:** A long-lived effect must call the newest callback or read the newest value without restarting.
+
+**Versions:** Kotlin, Jetpack Compose · `rememberUpdatedState` since Compose 1.0.0 · Tested: Kotlin 2.4.21, Compose 1.12.1. Unit-tested on Android API 35 (Robolectric, not a device)
+
+```kotlin
+@Composable
+fun SplashTimeout(onTimeout: () -> Unit) {
+    val currentOnTimeout by rememberUpdatedState(onTimeout)
+
+    LaunchedEffect(Unit) { // A new onTimeout does not restart the delay
+        delay(2_000)
+        currentOnTimeout() // Calls the latest lambda
+    }
+}
+```
+
+### 6. `produceState` (The State Producer)
+- **Use Case:** Turn a suspending or callback-based source into Compose `State`. The producer is cancelled when the call leaves the composition and restarted when a key changes. For a callback source, unregister in `awaitDispose`.
+
+**Versions:** Kotlin, Jetpack Compose · `produceState` since Compose 1.0.0 · Tested: Kotlin 2.4.21, Compose 1.12.1. Unit-tested on Android API 35 (Robolectric, not a device)
+
+```kotlin
+@Composable
+fun profileState(userId: String, repository: ProfileRepository): State<Profile?> =
+    produceState<Profile?>(initialValue = null, userId, repository) {
+        value = null // A key change keeps the old value unless you reset it
+        value = repository.load(userId) // Model load errors in real code
+    }
+```
+
+### 7. `snapshotFlow` (State to Flow)
+- **Use Case:** Apply Flow operators to Compose state. The cold Flow emits when state read in its block changes to a value unequal to the last one emitted.
+
+**Versions:** Kotlin, Jetpack Compose · `snapshotFlow` since Compose 1.0.0 · Tested: Kotlin 2.4.21, Compose 1.12.1. Unit-tested on Android API 35 (Robolectric, not a device)
+
+```kotlin
+@Composable
+fun TrackScroll(listState: LazyListState) {
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex > 0 }
+            .filter { it }
+            .collect { Analytics.track("Scrolled past first item") }
+    }
+}
+```
+
+### 8. `derivedStateOf` (The Change Filter)
+- **Use Case:** An input changes more often than the result the UI needs. It is a state API rather than an effect, and it is not needed when the result changes as often as its inputs.
+
+**Versions:** Kotlin, Jetpack Compose · `derivedStateOf` since Compose 1.0.0 · Tested: Kotlin 2.4.21, Compose 1.12.1, Material 3 1.4.0. Unit-tested on Android API 35 (Robolectric, not a device)
+
+```kotlin
+@Composable
+fun ScrollToTop(listState: LazyListState, onClick: () -> Unit) {
+    val visible by remember(listState) {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 }
+    }
+    if (visible) {
+        Button(onClick = onClick) { Text("Back to top") }
+    }
+}
+```
+
 ## Internal Mechanics
 
 ### How `LaunchedEffect` Cancels Work
@@ -108,6 +172,8 @@ graph TD
 
 In Compose Material, a `SnackbarHostState` is commonly displayed through a `SnackbarHost` in a `Scaffold`, and `showSnackbar` is a suspending function.
 
+**Versions:** Kotlin, Jetpack Compose · `collectAsStateWithLifecycle` needs Lifecycle 2.6.0+; other minimums unknown · Tested: Kotlin 2.4.21, Compose 1.12.1, Material 3 1.4.0, Lifecycle 2.11.0. Unit-tested on Android API 35 (Robolectric, not a device)
+
 ```kotlin
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel) {
@@ -127,8 +193,10 @@ fun SettingsScreen(viewModel: SettingsViewModel) {
         }
     }
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) {
-        // UI ...
+    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { innerPadding ->
+        Column(Modifier.padding(innerPadding)) {
+            // UI ...
+        }
     }
 }
 ```
@@ -163,11 +231,13 @@ Where should you fetch data for a screen?
   If the user types a new letter, `SearchScreen` recomposes, but the constant key keeps the existing effect. A block that captured the initial query does not launch a new search, so results can remain stale.
   *(Fix: pass values whose change must restart the work as keys. For a value that must stay current without restarting a long-lived effect, use `rememberUpdatedState`.)*
 - **Calling a suspend function from a click lambda:**
+  **Versions:** Kotlin, Jetpack Compose · Intentionally does not compile · Checked: Kotlin 2.4.21, Material 3 1.4.0 (one error, the suspend call)
+
   ```kotlin
   // ERROR: Kotlin compiler will reject this.
   Button(onClick = { 
-      scaffoldState.snackbarHostState.showSnackbar("Saved!") 
-  })
+      snackbarHostState.showSnackbar("Saved!")
+  }) { Text("Save") }
   ```
   `onClick` is a standard `() -> Unit` lambda. You cannot call `suspend` functions inside it.
   *(Fix: Wrap the `showSnackbar` call inside `val scope = rememberCoroutineScope()`, then call `scope.launch { ... }` inside the `onClick`).*
@@ -197,6 +267,8 @@ When reviewing Compose code, a Staff engineer heavily interrogates the use of Ef
 8.  Why is a ViewModel's `init` block often superior to `LaunchedEffect` for loading the primary data of a screen?
 9.  What lifecycle and retention risks arise if you manually use `CoroutineScope(Dispatchers.Main).launch` inside a Composable instead of an Effect Handler?
 10. If a `LaunchedEffect` contains a loop for a custom ticker, how does cooperative cancellation stop it, and what coding mistake can still freeze the UI thread?
+11. When would you use `produceState`, and when `snapshotFlow`?
+12. A "scroll to top" button reads `listState.firstVisibleItemIndex`. Why wrap the condition in `derivedStateOf`, and when is `derivedStateOf` wasted work?
 
 ## Answer Key
 
@@ -210,6 +282,8 @@ When reviewing Compose code, a Staff engineer heavily interrogates the use of Ef
 8. A screen-scoped `ViewModel` survives configuration change, so its `init` work and state are not restarted merely because the Activity UI is recreated. It is suitable when loading is intrinsic to creation of that state owner. It is not always superior: shared ViewModels can initialize too early, parameters may arrive later, and explicit events or subscription-driven loading can express the desired lifetime better.
 9. A newly constructed scope is not cancelled when its composable call leaves. A running job can retain the Activity, callbacks, or other captured objects, continue unnecessary work, and deliver stale results after navigation. The issue is an uncontrolled lifetime—not a guaranteed permanent leak—so choose `LaunchedEffect`, `rememberCoroutineScope`, or a longer-lived structured owner according to who should own cancellation.
 10. Leaving the composition or changing a key cancels the effect's job. A loop using cancellable suspension points such as `delay`, `withFrameNanos`, or `yield`, or checking `isActive`, observes cancellation and exits. A tight `while (true)` with no suspension or cancellation check monopolizes the composition coroutine's dispatcher and can freeze the UI before cancellation gets a chance to run.
+11. They convert in opposite directions. `produceState` brings a non-Compose source into a `State` that composables read. `snapshotFlow` turns reads of Compose state into a cold `Flow`, usually collected inside an effect so that operators such as `filter` or `debounce` can be applied.
+12. The index changes many times while the button only cares whether it is above zero, so `derivedStateOf` inside `remember` invalidates readers only when that boolean changes. If the result changes as often as its inputs, such as joining a first and last name, it only adds overhead.
 
 ## Further Reading
 
@@ -220,4 +294,8 @@ When reviewing Compose code, a Staff engineer heavily interrogates the use of Ef
 
 ### Official verification references
 
-- [Primary documentation or owning implementation](https://kotlinlang.org/docs/typecasts.html#smart-cast-prerequisites)
+- [Side-effects in Compose: effect APIs, `produceState`, `snapshotFlow` and `derivedStateOf`](https://developer.android.com/develop/ui/compose/side-effects)
+- [Lifecycle of composables](https://developer.android.com/develop/ui/compose/lifecycle)
+- [Snackbar: `SnackbarHostState` and `showSnackbar`](https://developer.android.com/develop/ui/compose/components/snackbar)
+- [Scaffold: applying the content padding](https://developer.android.com/develop/ui/compose/components/scaffold)
+- [Kotlin smart-cast prerequisites (why the Snackbar example copies the delegated property)](https://kotlinlang.org/docs/typecasts.html#smart-cast-prerequisites)

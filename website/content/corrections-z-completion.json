@@ -6439,6 +6439,7 @@
     "path": "android/concurrency/workmanager.md",
     "old": "        } catch (e: Exception) {",
     "new": "        } catch (cancelled: CancellationException) {\n            throw cancelled\n        } catch (e: Exception) {",
+    "merged_source_excerpt": "        } catch (cancelled: CancellationException) {\n            throw cancelled\n        } catch (e: HttpException) { // Retrofit's non-2xx response\n            // Timeout, rate limit and server errors can pass; other 4xx will not.\n            val code = e.code()\n            if (code == 408 || code == 429 || code in 500..599) retryOrFail() else Result.failure()\n        } catch (e: IOException) {\n            retryOrFail() // Offline, dropped connection, socket timeout\n        } catch (e: Exception) {",
     "reason": "Preserve cancellation before classifying application failures.",
     "sources": [
       "https://kotlinlang.org/docs/cancellation-and-timeouts.html"

@@ -24,9 +24,9 @@ The arc moved roughly through five stages:
 2. **Multi-threading (1990s onward).** OS threads let one process handle multiple concurrent I/Os, each blocking on its own thread. The model behind classic Apache, classic Tomcat.
 3. **Non-blocking I/O + event loops (early 2000s).** `select()`, `poll()`, `epoll()`, `kqueue()`. A single thread handles thousands of file descriptors by waiting on whichever one is ready next. Used by nginx, Node.js, libuv.
 4. **Callbacks and Promises (mid-2000s onward).** Application code expressed in terms of "when this finishes, do that." Node.js made this mainstream. Callback hell — deeply nested error-prone chains — was the cost.
-5. **Async/await and coroutines (2010s onward).** Syntactic sugar that lets asynchronous code *look* synchronous while still being non-blocking. C# (2012), Python (2015), Kotlin coroutines (2017), Swift (2021). The current state of the art.
+5. **Async/await and coroutines (2010s onward).** Language support that lets asynchronous code read sequentially. C# (2012), Python (2015), Kotlin coroutines (experimental 2017, stable 2018), Swift (2021). The syntax does not make the underlying work non-blocking: a blocking call inside an `async` function or a coroutine still occupies the thread that runs it.
 
-Each stage was an answer to the previous stage's pain. The pattern is identifiable: humans want to *write* sequential code; machines want to *execute* non-blocking I/O. Each generation found a way to do both at once.
+Each stage was an answer to the previous stage's pain. The recurring tension is that people want to *write* sequential code without tying up a thread for every wait. Later stages make that easier, but only when the called operation can actually wait without blocking.
 
 ---
 

@@ -213,6 +213,8 @@ class SyncEngine @Inject constructor(
 
 ## 6. Local Storage (Room as the only thing the UI reads)
 
+**Versions:** Kotlin, Room · Minimum version unknown · Fragment: `OpType` and `OutboxStatus` are app types · Tested: Kotlin 2.4.21, Room 2.8.5. Unit-tested on Android API 35 (Robolectric, not a device)
+
 ```kotlin
 @Entity(tableName = "notes")
 data class NoteEntity(
@@ -230,7 +232,9 @@ data class OutboxEntry(
     val noteId: String, val opType: OpType,  // UPSERT, DELETE
     val baseVersion: Int,
     val payloadJson: String,                 // snapshot at enqueue time
-    val attempts: Int, val firstAttemptedAt: Long?
+    val attempts: Int, val firstAttemptedAt: Long?,  // set before each send
+    val failures: Int = 0,                   // HTTP 500 answers when sent alone
+    val status: OutboxStatus = OutboxStatus.PENDING  // or FAILED_PERMANENT
 )
 
 @Entity(tableName = "sync_state")
@@ -276,29 +280,56 @@ The Room transaction commits the note and outbox row together. WorkManager's enq
 
 ### Push path (`PushWorker`, `@HiltWorker`)
 
+**Versions:** Kotlin · WorkManager, Room `withTransaction` (2.1.0+), Retrofit · Fragment: the body of a `CoroutineWorker` · Tested: Kotlin 2.4.21, WorkManager 2.12.0, Room 2.8.5, app types faked. Unit-tested on Android API 35 (Robolectric, not a device). Retrofit not verified
+
 ```kotlin
 override suspend fun doWork(): Result {
-    outboxDao.compactUnsentUpserts()              // merge never-sent upserts per note
-    val batch = outboxDao.takeOldestPerNote(100)  // at most one op per note
-    if (batch.isEmpty()) return Result.success()
-    // Committed before sending: compaction never merges into a row that may be applied.
-    outboxDao.markAttempted(batch, at = clock.now())
-    val resp = api.push(PushReq(batch.toOps()))
-    db.withTransaction {
-        resp.applied.forEach { applied ->
-            outboxDao.delete(applied.clientId)
-            // The next queued op for this note builds on the version this ack created.
-            outboxDao.rebaseNext(applied.id, baseVersion = applied.newVersion)
-            val stillQueued = outboxDao.countFor(applied.id) > 0
-            noteDao.updateVersion(applied.id, applied.newVersion, dirty = stillQueued)
+    var limit = 100
+    while (true) {
+        outboxDao.compactUnsentUpserts()          // merge never-sent upserts per note
+        // At most one op per note; skips notes that have a FAILED_PERMANENT op.
+        val batch = outboxDao.takeSendablePerNote(limit)
+        if (batch.isEmpty()) return Result.success()
+        // Committed before sending: compaction never merges into a row that may be applied.
+        outboxDao.markAttempted(batch, at = clock.now())
+        val resp = try {
+            api.push(PushReq(batch.toOps()))
+        } catch (e: IOException) {
+            return Result.retry()                 // no usable response; keep the rows
+        } catch (e: HttpException) {
+            val code = e.code()
+            if (code != 400 && code != 422 && code != 500) return Result.retry()
+            if (batch.size > 1) {                 // isolate the op behind the error
+                limit = 1
+                continue
+            }
+            val op = batch.single()
+            // recordFailure increments `failures` and returns the new value.
+            if (code == 500 && outboxDao.recordFailure(op.clientId) < 5) {
+                return Result.retry()
+            }
+            outboxDao.markFailedPermanent(op.clientId)  // surface for repair
+            limit = 100
+            continue
         }
-        resp.conflicts.forEach { conflict ->
-            // Later queued edits are already in the local row the resolver keeps.
-            outboxDao.deleteAllFor(conflict.id)
-            resolver.handle(conflict)            // see below
+        db.withTransaction {
+            resp.applied.forEach { applied ->
+                outboxDao.delete(applied.clientId)
+                // The next queued op for this note builds on the version this ack created.
+                outboxDao.rebaseNext(applied.id, baseVersion = applied.newVersion)
+                val stillQueued = outboxDao.countFor(applied.id) > 0
+                noteDao.updateVersion(applied.id, applied.newVersion, dirty = stillQueued)
+            }
+            resp.conflicts.forEach { conflict ->
+                // Later queued edits are already in the local row the resolver keeps.
+                outboxDao.deleteAllFor(conflict.id)
+                resolver.handle(conflict)        // see below
+            }
         }
+        // A response that settles nothing in the batch must not spin the loop.
+        val settled = resp.applied.map { it.clientId } + resp.conflicts.map { it.clientId }
+        if (batch.none { it.clientId in settled }) return Result.retry()
     }
-    return if (outboxDao.size() > 0) Result.retry() else Result.success()
 }
 ```
 
@@ -308,15 +339,34 @@ Before taking a batch, the worker merges adjacent upserts to the same note that 
 
 When an op conflicts, the worker removes every queued op for that note, not only the conflicted one. Those later edits were made on top of the losing local state, and they are already in the local row that the resolver keeps as the conflict copy, so nothing is lost. Resolving the conflict in the Conflicts inbox (keep mine or merge) enqueues one new upsert based on `serverVersion`.
 
-`PushWorker` is unique-named with `KEEP`, so a new trigger does not cancel an active push. The worker checks for remaining rows, while foreground and periodic recovery cover a missed trigger. Backoff is exponential with jitter; max 5 attempts per row before flipping to a `FAILED_PERMANENT` state.
+`PushWorker` is unique-named with `KEEP`, so a new trigger does not cancel an active push. The worker loops until no sendable row remains, while foreground and periodic recovery cover a missed trigger. `Result.retry()` is only for a run that cannot continue: it reschedules the work with backoff, so it is not a way to fetch the next batch.
+
+Errors are handled by what they say about the op (the code assumes Retrofit `suspend` calls, which throw `IOException` and `HttpException`). Catch them: an exception that escapes `doWork()` marks the work as failed, not retried.
+
+- **No usable response (`IOException`), or a status other than 400, 422 and 500:** keep the rows and retry later. These do not count against a row, so time spent offline or behind a 503 never discards an edit.
+- **400, 422 or 500 for a batch:** resend one op at a time to find the culprit, so healthy ops are not blamed.
+- **400 or 422 for a single op:** mark it `FAILED_PERMANENT` at once.
+- **500 for a single op:** retry, and mark it `FAILED_PERMANENT` on the fifth such answer.
+
+A `FAILED_PERMANENT` op holds back later ops for the same note until the user or a repair path resolves it; other notes keep syncing. WorkManager's default backoff is exponential, starting at 30 seconds and capped at 5 hours, and adds no random jitter.
 
 ### Pull path (`PullWorker`, periodic + on FCM hint)
+
+**Versions:** Kotlin · WorkManager, Room `withTransaction` (2.1.0+), Retrofit · Fragment: the body of a `CoroutineWorker` · Tested: Kotlin 2.4.21, WorkManager 2.12.0, Room 2.8.5, app types faked. Unit-tested on Android API 35 (Robolectric, not a device). Retrofit not verified
 
 ```kotlin
 override suspend fun doWork(): Result {
     var token = tokenStore.lastToken
     do {
-        val resp = api.pull(since = token, limit = 200)
+        val resp = try {
+            api.pull(since = token, limit = 200)
+        } catch (e: IOException) {
+            return Result.retry()
+        } catch (e: HttpException) {
+            // Decode typed errors such as TOKEN_EXPIRED (below) before this check.
+            val transient = e.code() == 408 || e.code() == 429 || e.code() >= 500
+            return if (transient) Result.retry() else Result.failure()
+        }
         db.withTransaction {
             resp.changes.forEach { change ->
                 val local = noteDao.get(change.id)
@@ -497,6 +547,8 @@ Offline sync has three version boundaries: the app binary, the local database sc
 - [Android Developers — WorkManager guide](https://developer.android.com/topic/libraries/architecture/workmanager) — official guide; expedited + constraints.
 - [Android Developers — ExistingWorkPolicy](https://developer.android.com/reference/androidx/work/ExistingWorkPolicy) — `KEEP` leaves existing pending work in place; `REPLACE` cancels it.
 - [Android Developers — WorkManager Operation](https://developer.android.com/reference/androidx/work/Operation) — enqueue is asynchronous and returns an operation that reports completion.
+- [Android Developers — Retry and backoff policy](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work#retries_backoff) — what `Result.retry()` does and how the delay grows.
+- [androidx source — `WorkerWrapper`](https://github.com/androidx/androidx/blob/androidx-main/work/work-runtime/src/main/java/androidx/work/impl/WorkerWrapper.kt) — an exception thrown by a worker is resolved as failure.
 - [Local-first software (Ink & Switch)](https://www.inkandswitch.com/local-first/) — manifesto behind offline-first design.
 - [Hybrid Logical Clocks paper](https://cse.buffalo.edu/tech-reports/2014-04.pdf) — the HLC algorithm.
 - [Yjs CRDT docs](https://docs.yjs.dev/) — when you need real concurrent merge.

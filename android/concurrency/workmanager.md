@@ -15,11 +15,11 @@ Before `WorkManager`, background execution was a nightmare of OS fragmentation.
 - On Android 5.0, Google introduced `JobScheduler`, which grouped network requests to save battery, but it wasn't backwards compatible.
 - Developers used libraries like Evernote's `Android-Job` or Firebase `JobDispatcher` to bridge the gap.
 
-Today, `WorkManager` is the singular standard. If you attempt to build your own persistent background queue using a Service and a database, you are wasting company money and violating Android OS constraints.
+Today, `WorkManager` is the recommended choice for persistent work. A hand-built queue on a Service and a database has to re-solve scheduling, retries, reboot handling and the platform's background limits.
 
 ## Historical Context
 
-When Android 8.0 (Oreo) aggressively killed standard background Services, the community panicked. How do we upload logs? How do we sync the local SQLite database?
+When Android 8.0 (Oreo) restricted what background Services may do, teams needed another answer. How do we upload logs? How do we sync the local SQLite database?
 
 `WorkManager` was introduced as the definitive answer. It shifted the mental model of developers from "I need this to run right now" to "I need this to run eventually, when the conditions are perfect." This shift was necessary to preserve smartphone battery life on a global scale.
 
@@ -46,7 +46,7 @@ How does `WorkManager` guarantee execution across reboots? It uses an internal S
 
 1.  When you call `WorkManager.enqueue()`, it immediately writes a row to its internal Room database. 
 2.  It then looks at the OS version. 
-    - On Android 6.0+, it delegates the scheduling to the OS `JobScheduler`.
+    - Current releases require API 24 or higher (since WorkManager 2.12), so it delegates background scheduling to the OS `JobScheduler`.
     - It passes the `WorkRequest` ID to the OS.
 3.  When the OS determines the conditions are right (e.g., Wi-Fi is connected), it wakes up your app process and tells `WorkManager` to execute that specific ID.
 4.  `WorkManager` spins up a background thread, instantiates your `Worker` class, and calls `doWork()`.
@@ -76,12 +76,15 @@ graph TD
 
 The most common Worker type in modern Android is the `CoroutineWorker`, which natively supports `suspend` functions and integrates perfectly with [Structured Concurrency](../architecture/structured-concurrency.md).
 
+**Versions:** Kotlin · WorkManager 2.12.0 requires Android API 24+; `@HiltWorker` is from AndroidX Hilt · Tested: Kotlin 2.4.21, WorkManager 2.12.0, AndroidX Hilt 1.4.0, Dagger Hilt 2.60.1. Unit-tested on Android API 35 (Robolectric, not a device). Retrofit's `HttpException` was replaced by a stand-in and is not verified
+
 ```kotlin
 // 1. Define the Work
-class DataSyncWorker(
-    context: Context,
-    workerParams: WorkerParameters,
-    private val api: Api, // Injected via HiltWorker
+@HiltWorker
+class DataSyncWorker @AssistedInject constructor(
+    @Assisted context: Context,
+    @Assisted workerParams: WorkerParameters,
+    private val api: Api, // Api and Database must be unscoped or @Singleton bindings
     private val db: Database
 ) : CoroutineWorker(context, workerParams) {
 
@@ -91,16 +94,25 @@ class DataSyncWorker(
             val data = api.fetchData()
             db.save(data)
             Result.success() // Updates DB, tells OS we are done
-        } catch (e: HttpException) {
-            // If the server returns 500, tell WorkManager to retry later
-            // using exponential backoff!
-            Result.retry()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (e: HttpException) { // Retrofit's non-2xx response
+            // Timeout, rate limit and server errors can pass; other 4xx will not.
+            val code = e.code()
+            if (code == 408 || code == 429 || code in 500..599) retryOrFail() else Result.failure()
+        } catch (e: IOException) {
+            retryOrFail() // Offline, dropped connection, socket timeout
         } catch (e: Exception) {
-            // Fatal error, do not retry
-            Result.failure()
+            Result.failure() // Unexpected error, do not retry
         }
+    }
+
+    // runAttemptCount is 0 on the first run, so this allows MAX_ATTEMPTS runs in total.
+    private fun retryOrFail(): Result =
+        if (runAttemptCount < MAX_ATTEMPTS - 1) Result.retry() else Result.failure()
+
+    private companion object {
+        const val MAX_ATTEMPTS = 5
     }
 }
 
@@ -125,10 +137,46 @@ fun scheduleSync(context: Context) {
     // Enqueue it uniquely (don't queue 5 syncs if the user clicks 5 times)
     WorkManager.getInstance(context).enqueueUniqueWork(
         "UniqueDataSync",
-        ExistingWorkPolicy.REPLACE,
+        ExistingWorkPolicy.KEEP, // Let a pending or running sync finish
         syncRequest
     )
 }
+```
+
+`KEEP` suits a sync that takes no input and fetches the latest server state: `REPLACE` would cancel a running sync on every call and restart its backoff. Use `REPLACE` when the new request makes the old one obsolete, such as changed input. If a request that arrives during a run must cause another run, consider `APPEND_OR_REPLACE`.
+
+`@HiltWorker` only works when WorkManager is configured with Hilt's factory. Implement `Configuration.Provider` on the `Application`:
+
+**Versions:** Kotlin · The `workManagerConfiguration` property form; introduced version unknown · Tested: Kotlin 2.4.21, WorkManager 2.12.0, AndroidX Hilt 1.4.0, Dagger Hilt 2.60.1. Unit-tested on Android API 35 (Robolectric, not a device)
+
+```kotlin
+@HiltAndroidApp
+class PlaybookApp : Application(), Configuration.Provider {
+    @Inject lateinit var workerFactory: HiltWorkerFactory
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setWorkerFactory(workerFactory)
+            .build()
+}
+```
+
+Also remove the default initializer in `AndroidManifest.xml`, otherwise the custom configuration does not take effect:
+
+**Versions:** Android manifest XML (AndroidX App Startup) · Minimum version unknown · Checked: merged by Android Gradle plugin 9.4.1 with WorkManager 2.12.0
+
+```xml
+<!-- Inside <application>; the root <manifest> needs xmlns:tools -->
+<provider
+    android:name="androidx.startup.InitializationProvider"
+    android:authorities="${applicationId}.androidx-startup"
+    android:exported="false"
+    tools:node="merge">
+    <meta-data
+        android:name="androidx.work.WorkManagerInitializer"
+        android:value="androidx.startup"
+        tools:node="remove" />
+</provider>
 ```
 
 ## Tradeoffs
@@ -146,8 +194,9 @@ fun scheduleSync(context: Context) {
 
 ## Failure Modes
 
-- **The `IllegalStateException` on Initialization:**
-  If you attempt to use Dependency Injection (like Dagger/Hilt) with WorkManager, you must disable the default WorkManager initializer in the `AndroidManifest.xml` and initialize it manually in your `Application.onCreate()`. If you miss this, WorkManager will try to instantiate your Workers using reflection (empty constructor), failing to inject the API/Database, and crashing immediately.
+- **The Missing Worker Factory:**
+  With Hilt, implement `Configuration.Provider` with `HiltWorkerFactory` and remove the default initializer. If the default initializer stays, WorkManager uses its default factory, which looks for a `(Context, WorkerParameters)` constructor by reflection. A Hilt worker with injected dependencies has no such constructor. WorkManager catches the exception, logs "Could not create Worker" and marks the work `FAILED`, along with work chained after it (a periodic request is instead scheduled for its next period). The app does not crash, so this is easy to miss.
+  *(Fix: Apply both configuration steps, and observe failures with `Configuration.Builder.setWorkerInitializationExceptionHandler`. Removing the initializer without providing a configuration is a different error: `WorkManager.getInstance(context)` throws `IllegalStateException`.)*
 - **The 10-Minute Timeout:**
   Ordinary workers have a roughly ten-minute execution window. A long-running worker can run longer by explicitly supplying foreground information; it remains subject to system limits. On Android 15+ for apps targeting API 35+, each of the `dataSync` and `mediaProcessing` foreground service types has a six-hour cumulative background runtime budget per app in 24 hours; returning the app to the foreground resets the timer. On Android 16+, long-running workers can also consume job runtime quota.
   *(Fix: Checkpoint or break work into smaller chunks. Consider a user-initiated data transfer job for a qualifying user-requested transfer, or a long-running worker with foreground information when appropriate.)*
@@ -160,7 +209,7 @@ fun scheduleSync(context: Context) {
 
 ## Staff Engineer Thinking
 
-1.  **Unique Work Policies:** I constantly check PRs for `ExistingWorkPolicy`. If an app calls `enqueue()` every time the user opens the Main Screen without a Unique ID, the WorkManager database will fill up with 10,000 duplicate Sync tasks, causing the device to melt down when it connects to Wi-Fi. It must use `enqueueUniqueWork` with `KEEP` or `REPLACE`.
+1.  **Unique Work Policies:** I constantly check PRs for `ExistingWorkPolicy`. If an app calls `enqueue()` every time the user opens the Main Screen without a Unique ID, the WorkManager database will fill up with 10,000 duplicate Sync tasks, which then all compete for network and battery when it connects to Wi-Fi. It must use `enqueueUniqueWork` with `KEEP` or `REPLACE`.
 2.  **Observability:** Because WorkManager runs in the background, failures are silent to the user. I ensure that a `Result.failure()` explicitly logs to our crash monitoring system (Crashlytics/NewRelic) with the specific Worker name and failure reason.
 3.  **Data Passing:** You can pass data into a Worker using `Data.Builder`. However, the limit is 10KB. I reject any PR attempting to serialize a massive JSON object into the `Data` bundle. You pass the `ID` (an integer), and the Worker reads the full JSON from the local database.
 
@@ -199,11 +248,11 @@ fun scheduleSync(context: Context) {
 7. **If a `CoroutineWorker` returns `Result.retry()`, how does `WorkManager` decide when to execute the job again?**
    It relies on the configured `BackoffPolicy` (usually `EXPONENTIAL`) and backoff delay. The OS will automatically reschedule the job further and further into the future to save battery.
 8. **Why must you disable the default `WorkManager` initializer in the `AndroidManifest.xml` when using Dependency Injection frameworks like Hilt?**
-   Because `WorkManager` will attempt to instantiate your `Worker` using reflection and a default empty constructor, failing to inject necessary dependencies and crashing immediately.
+   The default initializer configures WorkManager at app startup with the default factory, so your `Configuration.Provider` with `HiltWorkerFactory` does not take effect. The default factory reflects on a `(Context, WorkerParameters)` constructor, which a Hilt worker with injected dependencies lacks. Creation fails, WorkManager logs it and marks the work `FAILED`; the app does not crash.
 9. **Explain the concept of Work Chaining. How do you pass output data from the first Worker into the second Worker?**
    You can schedule tasks sequentially (e.g., A -> B). Worker A returns output via `Result.success(Data)`, which `WorkManager` stores and automatically passes into Worker B's `inputData`.
 10. **If an Android device enters "Doze Mode", what happens to all pending `WorkManager` jobs?**
-    The OS suspends their execution. They are batched and delayed until the device enters a "maintenance window" or the device is plugged in and screen turned on, respecting battery constraints.
+    Doze does not let `JobScheduler` run, so pending work is deferred. It can run during a periodic maintenance window, or after the device leaves Doze because the user moves it, turns on the screen or connects a charger. The work's own constraints must still be met.
 
 ## Further Reading
 
@@ -213,8 +262,14 @@ fun scheduleSync(context: Context) {
 
 ### Official verification references
 
-- [Primary documentation or owning implementation](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work#expedited)
-- [Primary documentation or owning implementation](https://kotlinlang.org/docs/cancellation-and-timeouts.html)
+- [Define work requests: expedited work](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work#expedited)
+- [Kotlin coroutines: cancellation and timeouts](https://kotlinlang.org/docs/cancellation-and-timeouts.html)
+- [Hilt with Jetpack libraries: injecting WorkManager workers](https://developer.android.com/training/dependency-injection/hilt-jetpack)
+- [Custom WorkManager configuration and initialization](https://developer.android.com/develop/background-work/background-tasks/persistent/configuration/custom-configuration)
+- [`WorkerWrapper` source: worker creation failures](https://github.com/androidx/androidx/blob/androidx-main/work/work-runtime/src/main/java/androidx/work/impl/WorkerWrapper.kt)
+- [Managing work: unique work and conflict policies](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work)
+- [Optimize for Doze and App Standby](https://developer.android.com/training/monitoring-device-state/doze-standby)
+- [WorkManager release notes](https://developer.android.com/jetpack/androidx/releases/work)
 - [Long-running workers](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running)
 - [Foreground service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout)
 - [Android 15 behavior changes](https://developer.android.com/about/versions/15/behavior-changes-15)

@@ -99,6 +99,37 @@ Consider a deliberately simplified, phase-ordered workload: first ten **blocking
 
 Blocking I/O occupies workers while waiting, so it needs a different scheduling budget from CPU-heavy work. On JVM, IO and Default share underlying workers; their execution policies differ. A suspended network request is different again: it need not occupy an I/O worker while waiting. Larger CPU worker counts do not create additional CPU cores.
 
+### `limitedParallelism` — a capped view of a dispatcher
+
+`limitedParallelism(n)` returns a view of a dispatcher that runs at most `n` of its tasks in parallel. It does not create a new thread pool, and the view is not tied to particular threads.
+
+**Versions:** Kotlin · `limitedParallelism` needs kotlinx.coroutines 1.6.0+ (stable since 1.9.0) · Tested: Kotlin 2.4.21, kotlinx.coroutines 1.11.0, JDK 17
+
+```kotlin
+val parser = Dispatchers.Default.limitedParallelism(2)   // CPU budget carved out of Default
+val database = Dispatchers.IO.limitedParallelism(100)    // blocking budget, may exceed IO's 64
+```
+
+Views of most dispatchers cannot exceed the parallelism of the original. `Dispatchers.IO` is the exception: it is *elastic*, so its views are not restricted by IO's own limit (by default the larger of 64 and the core count). They still share threads with IO and Default.
+
+It limits **parallelism**, not the number of coroutines in progress. A coroutine that suspends gives up its slot, so another can start before it finishes:
+
+**Versions:** Kotlin · `limitedParallelism` needs kotlinx.coroutines 1.6.0+ (stable since 1.9.0) · Fragment: run inside a `CoroutineScope` · Tested: Kotlin 2.4.21, kotlinx.coroutines 1.11.0, JDK 17
+
+```kotlin
+val serial = Dispatchers.Default.limitedParallelism(1)
+repeat(3) {
+    launch(serial) {
+        println("start $it")
+        delay(100)          // suspends: the next coroutine may now start
+        println("end $it")
+    }
+}
+// Typical output: start 0, start 1, start 2, end 0, end 1, end 2
+```
+
+So `limitedParallelism(1)` is not a mutex across suspension points. To cap operations that span a suspension, such as in-flight requests, use a `Semaphore` or `Mutex`.
+
 ### `withContext` for thread switching
 
 ```kotlin
@@ -584,6 +615,7 @@ When reviewing a PR with coroutines, I scan for these signatures:
 10. Walk through the difference between `Job` and `SupervisorJob` — concretely, with a code example where it matters.
 11. A coroutine's `finally` block tries to flush logs but the log write is a suspend call. The coroutine was cancelled. What happens, and how do you fix it?
 12. Why do `Dispatchers.IO` and `Dispatchers.Default` use different pool sizes? Show with a 10-IO + 10-CPU workload on a 4-core device.
+13. Three coroutines are launched on `Dispatchers.Default.limitedParallelism(1)` and each calls `delay()`. Can their executions overlap, and how would you allow only one operation at a time?
 
 ## Answer Key
 
@@ -611,6 +643,8 @@ When reviewing a PR with coroutines, I scan for these signatures:
     Cancellable suspension operations can throw when the Job is cancelled; the suspend modifier alone does not guarantee that check. Use finally or use for ordinary resource release. If essential cleanup must suspend after cancellation, give only that cleanup a narrow NonCancellable context and a bounded policy. It is not a general lifetime extension or a guarantee that an external service will respond.
 12. **Why do `Dispatchers.IO` and `Dispatchers.Default` use different pool sizes? Show with a 10-IO + 10-CPU workload on a 4-core device.**
     On JVM, Default targets CPU work and normally uses the core count with at least two workers. In the simplified four-worker example, `IO` threads spend most of their time blocked/waiting, so it allows up to 64 threads. If you run 10 blocking calls on `Default`, they occupy all 4 `Default` threads while waiting, delaying the 10 CPU tasks: ~1800 ms. On `IO`, all 10 wait concurrently, leaving `Default` free for CPU work: ~800 ms.
+13. **Three coroutines are launched on `Dispatchers.Default.limitedParallelism(1)` and each calls `delay()`. Can their executions overlap, and how would you allow only one operation at a time?**
+    Yes. The view runs only one of them at any instant, but `delay` suspends and releases that slot, so all three can be in progress together. Hold a `Mutex` (or a one-permit `Semaphore`) around the whole operation when no other may start until it completes.
 
 ---
 
@@ -629,16 +663,17 @@ When reviewing a PR with coroutines, I scan for these signatures:
 
 ### Official verification references
 
-- [Primary documentation or owning implementation](https://developer.android.com/kotlin/coroutines/coroutines-best-practices)
-- [Primary documentation or owning implementation](https://developer.android.com/kotlin/coroutines/test)
-- [Primary documentation or owning implementation](https://developer.android.com/topic/libraries/architecture/coroutines)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-dispatchers/-default.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-dispatchers/-i-o.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-global-scope/)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-non-cancellable/)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/async.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/run-blocking.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/yield.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/docs/exception-handling.html)
-- [Primary documentation or owning implementation](https://kotlinlang.org/spec/asynchronous-programming-with-coroutines.html)
+- [Android Developers: Best practices for coroutines](https://developer.android.com/kotlin/coroutines/coroutines-best-practices)
+- [Android Developers: Testing Kotlin coroutines](https://developer.android.com/kotlin/coroutines/test)
+- [Android Developers: Coroutines with lifecycle-aware components](https://developer.android.com/topic/libraries/architecture/coroutines)
+- [API reference: Dispatchers.Default](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-dispatchers/-default.html)
+- [API reference: Dispatchers.IO](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-dispatchers/-i-o.html)
+- [API reference: GlobalScope](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-global-scope/)
+- [API reference: NonCancellable](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-non-cancellable/)
+- [API reference: async](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/async.html)
+- [API reference: runBlocking](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/run-blocking.html)
+- [API reference: CoroutineDispatcher.limitedParallelism](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/-coroutine-dispatcher/limited-parallelism.html)
+- [API reference: yield](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/yield.html)
+- [Kotlin docs: Coroutine context and dispatchers](https://kotlinlang.org/docs/coroutine-context-and-dispatchers.html)
+- [Kotlin docs: Coroutine exception handling](https://kotlinlang.org/docs/exception-handling.html)
+- [Kotlin specification: Asynchronous programming with coroutines](https://kotlinlang.org/spec/asynchronous-programming-with-coroutines.html)

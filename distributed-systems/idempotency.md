@@ -22,9 +22,9 @@ The concept comes from mathematics — an idempotent function or operation satis
 
 In computing, idempotency surfaced in three waves:
 
-1. **HTTP (1990s).** RFC 2616 (1999) formally defined HTTP method idempotency: `GET`, `PUT`, `DELETE` are idempotent; `POST` is not. This was the first time most working engineers encountered the term. The RFC was right about the shape (some methods are safe to retry, others aren't) but vague about *who* enforces it — the spec said the methods *should* be idempotent, not that the server *must* make them so.
+1. **HTTP (1990s).** RFC 2068 (January 1997), section 9.1.2, defined idempotent methods for HTTP/1.1: `GET`, `HEAD`, `PUT` and `DELETE`; `POST` is not among them. RFC 2616 (1999) revised it, and RFC 9110 (2022) is the current definition, based on the intended effect on the server. The specification says what a method means; the server implementation still has to honour it.
 
-2. **Message brokers (2000s).** Queues like RabbitMQ and AMQP exposed at-least-once delivery as the default, with at-most-once and exactly-once as expensive opt-ins. Engineers building consumers learned the hard way that the broker's "delivery guarantee" only mattered if the consumer's handler was idempotent. Otherwise, every retry was a bug.
+2. **Message brokers (2000s).** AMQP brokers such as RabbitMQ made delivery guarantees a visible choice: with acknowledgements a message is delivered at least once and may arrive again; without them it can be lost (at most once). Consumers therefore have to deduplicate or handle messages idempotently, or a redelivery becomes a bug.
 
 3. **Cloud APIs (2010s).** Stripe popularized the `Idempotency-Key` request header in 2014. AWS APIs adopted similar patterns (`ClientToken` in EC2 RunInstances, etc.). The pattern: the *client* generates a unique key per logical operation, sends it on every retry, and the *server* deduplicates. Stripe's blog post on idempotency keys is the most-cited reference in modern API design.
 
@@ -94,28 +94,29 @@ sequenceDiagram
     participant DB as Database<br/>(deduplication store)
 
     C->>S: POST /local-ledger-entry with Idempotency-Key: K
-    S->>DB: SELECT * FROM idempotency WHERE key=K
-    alt key not found
-        S->>DB: BEGIN TX
-        S->>DB: INSERT idempotency(key=K, status='processing')
-        S->>DB: Apply local business mutation in same TX
-        S->>DB: UPDATE idempotency(key=K, status='completed', response=...)
+    S->>DB: BEGIN
+    S->>DB: INSERT idempotency(key=K) ON CONFLICT DO NOTHING
+    alt row inserted (this request owns K)
+        S->>DB: Apply local business mutation
+        S->>DB: Save response in the row for K
         S->>DB: COMMIT
         S-->>C: 200 OK + response
-    else key found, status=completed
+    else K already committed
+        S->>DB: SELECT stored response for K
+        S->>DB: COMMIT
         S-->>C: 200 OK + stored response
-    else key found, status=processing
-        S-->>C: 409 Conflict (or wait+retry)
     end
 ```
 
+The claim, the business mutation and the saved response commit together, so other requests never see a half-done row. A concurrent request with the same key blocks on its `INSERT` until the first transaction ends. This example assumes PostgreSQL at its default Read Committed level.
+
 Three failure modes need explicit handling:
 
-**1. Crash between row insert and transaction commit.** The `status='processing'` row was never written (transaction rolled back). On retry, the key is not found, and the operation runs normally. Safe.
+**1. Crash before commit.** The transaction rolls back, taking the key row and the mutation with it. On retry the insert succeeds and the operation runs normally. Safe.
 
-**2. Crash between operation execution and `UPDATE`.** In this diagram the business mutation and deduplication row are in the same database transaction, so both roll back. An external charge cannot roll back with that transaction: it needs a downstream idempotency contract, durable recovery state and reconciliation. Never infer external exactly-once effects from a local transaction.
+**2. External side effect.** An external charge cannot roll back with this transaction: it needs a downstream idempotency contract, durable recovery state (an in-progress record committed before the call) and reconciliation. Never infer external exactly-once effects from a local transaction.
 
-**3. Concurrent retries.** Two requests with the same key arrive at the same instant. One inserts the row first; the other gets a uniqueness violation. The losing request must either wait for the winner to finish (and then return the stored response) or return `409 Conflict` and let the client retry. Most production systems wait, because clients don't always handle 409 well.
+**3. Concurrent retries.** Two requests with the same key arrive at the same instant. The unique constraint on the key lets one insert it; the other waits. If the winner commits, the loser inserts nothing and returns the stored response; if the winner rolls back, the loser's insert succeeds and it runs the operation. To bound the wait, set `lock_timeout` and return `409 Conflict` when it expires, after rolling back.
 
 ### TTL on the deduplication store
 
@@ -138,23 +139,25 @@ Use a random operation identifier, persist it before sending, and reuse it only 
 ```mermaid
 flowchart LR
     Client["Client<br/>(generates key)"] -->|Op + Idempotency-Key| API
-    API --> Dedup{Key seen?}
-    Dedup -->|No| Lock[Lock key]
     
     subgraph DBTx["Database Transaction (Atomic)"]
+        Claim{Insert key}
         Effect[Execute business operation]
-        Store[Store key + response]
+        Store[Store response with key]
     end
     
-    Lock --> Effect
+    API --> Claim
+    Claim -->|Inserted| Effect
     Effect --> Store
-    Store --> Return[Return response]
-    Dedup -->|Yes, completed| Replay[Return stored response]
-    Dedup -->|Yes, in flight| Wait[Wait or 409]
+    Store --> Return[Commit and return response]
+    Claim -->|Already committed| Replay[Return stored response]
+    Claim -.->|Held by an open transaction| Wait[Wait, or 409 on timeout]
+    Wait -.-> Claim
     Return --> Client2[Client]
     Replay --> Client2
-    Wait --> Client2
 ```
+
+A request claims the key by inserting it inside the same transaction as the operation; a concurrent duplicate waits on that insert, then replays the stored response or, after a rollback, claims the key itself.
 
 The deduplication store is a separate concern from the application's primary database, though they're often the same physical store for transactional safety. The key constraint: the deduplication update and the operation's side effect must commit atomically.
 
@@ -315,7 +318,7 @@ Canonical observability concepts: [`../observability/metrics.md`](../observabili
 
 **"Idempotency means it only runs once."** No — it means it produces the same *result* whether it runs once or many times. The side effect may run zero or one time depending on the deduplication mechanism. The guarantee is about outcomes, not execution count.
 
-**"HTTP idempotent methods are automatically idempotent."** RFC 2616 says they *should* be; it doesn't enforce that. A `PUT` endpoint that increments a counter is not idempotent, regardless of what the spec says about PUT. The method is a hint to caches and proxies; correctness depends on the implementation.
+**"HTTP idempotent methods are automatically idempotent."** RFC 9110 defines what those methods are meant to do; it cannot enforce it. A `PUT` endpoint that increments a counter is not idempotent, regardless of what the spec says about PUT. The method is a hint to caches and proxies; correctness depends on the implementation.
 
 **"Idempotency gives you exactly-once."** It gives you "effectively exactly-once" *with retries* — which is what most callers want. True exactly-once at the transport layer is a different and much harder property.
 
@@ -351,13 +354,13 @@ Questions a Staff engineer should be able to answer cold:
 4. **How would you design the deduplication store's TTL for an API used by mobile clients that may be offline for days?**
    The TTL must be longer than the maximum plausible offline duration for the client before a retry, which could be days (e.g., 7-14 days).
 5. **Two retries with the same idempotency key arrive at the server at the same millisecond. What should happen?**
-   The first to execute should lock the key or insert a "processing" record. The second should either wait for the first to finish and return the stored response, or return a `409 Conflict`.
+   The unique constraint lets only one request insert the key. With the claim and the work in one transaction, the second insert blocks: after a commit it returns the stored response, after a rollback it runs the operation itself. A bounded wait can return `409 Conflict` instead. A "processing" record is visible to others only if it is committed before the work, which then needs a way to recover abandoned records.
 6. **Why is idempotency a prerequisite for state-machine-based recovery, rather than an orthogonal property?**
    State machines rely on exactly-once progression. Because state changes often involve external systems over unreliable networks, the transitions must be idempotent so they can be safely retried until successful.
 7. **Explain the relationship between idempotency and "exactly-once delivery." Why do most systems use the former instead of pursuing the latter?**
    "Exactly-once delivery" is generally impossible at the transport layer over unreliable networks. Systems achieve "effectively exactly-once" processing by combining at-least-once delivery with idempotent application handlers, which is much cheaper and more scalable.
 8. **When would you NOT want an operation to be idempotent? Give a concrete example.**
-   When the explicit intent is to record every single invocation, such as appending to an audit log, incrementing a page view counter, or recording a distinct telemetry event.
+   When each invocation is a new intent that must take effect: two real page views must count twice, and two separate audit events must both be appended. A retry of one of those events should still be deduplicated, by a stable event ID. Give new intents new identities rather than dropping idempotency for retries.
 9. **An idempotent API internally calls three other services. What property must those three services have for end-to-end safety on retries?**
    All three downstream services must also be idempotent, and the original idempotency key (or derived deterministic keys) must be propagated down to them.
 10. **The deduplication store and the primary database are separate physical stores. How do you maintain atomic capture?**
@@ -369,6 +372,9 @@ Questions a Staff engineer should be able to answer cold:
 
 - [Stripe API idempotency contracts](https://docs.stripe.com/api/idempotent_requests).
 - [HTTP method idempotency and conditional requests](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2).
+- [RFC 2068, section 9.1.2](https://www.rfc-editor.org/rfc/rfc2068.html#section-9.1.2), the 1997 HTTP/1.1 definition of idempotent methods.
+- [PostgreSQL index uniqueness checks](https://www.postgresql.org/docs/current/index-unique-checks.html) and [Read Committed behaviour](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED): a conflicting insert waits for the other transaction.
+- [RabbitMQ Reliability Guide](https://www.rabbitmq.com/docs/reliability), on acknowledgements, redelivery and idempotent consumers.
 
 
 In this repository:

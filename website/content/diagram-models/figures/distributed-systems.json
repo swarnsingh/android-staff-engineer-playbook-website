@@ -862,11 +862,11 @@
   },
   {
     "path": "distributed-systems/idempotency",
-    "diagram": "e3aeb10727cace00",
+    "diagram": "d35d63a6bd04f4cd",
     "kind": "sequence",
     "number": 1,
     "title": "One transaction captures the local effect and replay result",
-    "caption": "The lookup alone is not a concurrency guard. A scoped unique key and atomic local mutation/result capture decide which concurrent attempt wins; external effects need their own contract.",
+    "caption": "In PostgreSQL Read Committed, the unique insert decides who can apply the local mutation. The claim, ledger entry and saved response commit together.",
     "participants": [
       {
         "id": "c",
@@ -891,73 +891,98 @@
       {
         "from": "c",
         "to": "s",
-        "label": "request with K"
+        "label": "POST ledger entry with key K"
       },
       {
         "from": "s",
         "to": "d",
-        "label": "look up scoped K"
+        "label": "begin transaction"
+      },
+      {
+        "from": "s",
+        "to": "d",
+        "label": "insert K on conflict do nothing"
       },
       {
         "over": [
           "s",
           "d"
         ],
-        "text": "If absent: serialize concurrent claims of K"
+        "text": "If another transaction holds K, the insert waits."
+      },
+      {
+        "over": [
+          "s",
+          "d"
+        ],
+        "text": "If K is inserted, this request owns the claim."
       },
       {
         "from": "s",
         "to": "d",
-        "label": "begin; claim K; mutate local ledger"
+        "label": "apply local ledger mutation"
       },
       {
         "from": "s",
         "to": "d",
-        "label": "capture response and commit atomically"
+        "label": "save response for K and commit"
       },
       {
         "from": "s",
         "to": "c",
-        "label": "return captured response"
+        "label": "return new response"
       },
       {
         "over": [
-          "c",
+          "s",
           "d"
         ],
-        "text": "Later completed K: replay; in-flight K: wait or conflict"
+        "text": "Otherwise, K already committed."
+      },
+      {
+        "from": "s",
+        "to": "d",
+        "label": "select stored response and commit"
+      },
+      {
+        "from": "s",
+        "to": "c",
+        "label": "return stored response"
       }
     ],
     "sources": [
-      "https://docs.stripe.com/api/idempotent_requests",
-      "https://www.postgresql.org/docs/current/transaction-iso.html"
+      "https://www.postgresql.org/docs/current/index-unique-checks.html",
+      "https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED",
+      "https://www.postgresql.org/docs/current/tutorial-transactions.html"
     ]
   },
   {
     "path": "distributed-systems/idempotency",
-    "diagram": "7f618a77d1e68e2a",
+    "diagram": "e689c4bb865ea0b9",
     "kind": "map",
     "number": 2,
-    "title": "Keep replay identity with the local mutation",
-    "caption": "Completed, new and in-flight requests are distinct outcomes. Only the local database boundary is atomic; a payment provider is outside it.",
+    "node_descriptions": true,
+    "title": "The key insert decides whether to apply or replay",
+    "caption": "A conflicting insert waits for the open transaction. After a commit it can replay the stored response. After a rollback it can claim the key and apply the local mutation.",
     "nodes": [
       {
         "id": "c",
         "title": "Client",
         "role": "client",
-        "detail": "Stable scoped operation"
+        "detail": "Keeps operation key K"
       },
       {
         "id": "api",
         "title": "API",
         "role": "runtime",
-        "detail": "Check account and payload"
+        "detail": "Checks scope and payload"
       },
       {
         "id": "gate",
-        "title": "Claim key",
+        "title": "Insert key K",
         "role": "storage",
-        "detail": "Unique scoped identity"
+        "detail": "On conflict do nothing",
+        "key": true
       },
       {
         "id": "effect",
@@ -966,55 +991,82 @@
       },
       {
         "id": "result",
-        "title": "Captured result",
-        "role": "storage"
+        "title": "Save response",
+        "role": "storage",
+        "detail": "Store in the row for K"
+      },
+      {
+        "id": "wait",
+        "title": "Wait on the insert",
+        "role": "storage",
+        "detail": "On timeout, API rolls back and can return 409"
       },
       {
         "id": "replay",
-        "title": "Replay or wait",
-        "role": "runtime",
-        "detail": "Depends on stored status"
+        "title": "Read saved response",
+        "role": "storage",
+        "detail": "Read in a separate statement"
+      },
+      {
+        "id": "client",
+        "title": "Client receives response",
+        "role": "client"
       }
     ],
     "edges": [
       {
         "from": "c",
         "to": "api",
-        "label": "request with K"
+        "label": "operation and K"
       },
       {
         "from": "api",
         "to": "gate",
-        "label": "new key"
+        "label": "begin and claim K"
       },
       {
         "from": "gate",
         "to": "effect",
-        "label": "winning claim"
+        "label": "row inserted"
       },
       {
         "from": "effect",
         "to": "result",
-        "label": "same transaction"
-      },
-      {
-        "from": "api",
-        "to": "replay",
-        "label": "existing key"
+        "label": "capture result"
       },
       {
         "from": "result",
-        "to": "c",
-        "label": "new response"
+        "to": "client",
+        "label": "commit and return"
+      },
+      {
+        "from": "gate",
+        "to": "replay",
+        "label": "K already committed"
       },
       {
         "from": "replay",
-        "to": "c",
-        "label": "stored result or conflict"
+        "to": "client",
+        "label": "commit and replay"
+      },
+      {
+        "from": "gate",
+        "to": "wait",
+        "label": "open transaction holds K",
+        "style": "dashed"
+      },
+      {
+        "from": "wait",
+        "to": "gate",
+        "label": "recheck when it ends",
+        "style": "dashed"
       }
     ],
     "sources": [
-      "https://docs.stripe.com/api/idempotent_requests"
+      "https://www.postgresql.org/docs/current/index-unique-checks.html",
+      "https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED",
+      "https://www.postgresql.org/docs/current/tutorial-transactions.html",
+      "https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT"
     ],
     "groups": [
       {
@@ -1023,7 +1075,9 @@
         "nodes": [
           "gate",
           "effect",
-          "result"
+          "result",
+          "wait",
+          "replay"
         ]
       }
     ]

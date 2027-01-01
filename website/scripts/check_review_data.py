@@ -78,10 +78,16 @@ def check():
     linked = snapshot['observability_link_targets_sha256']
     if set(linked) != {'release-engineering/crash-rate-gating.md', 'milestones.md'}:
         raise ValueError('Observability linked-source snapshot scope changed')
-    for path, digest in linked.items():
+    supporting = snapshot['supporting_markdown_sha256']
+    if set(supporting) != {'glossary.md', 'learning-paths.md', 'milestones.md'}:
+        raise ValueError('Supporting Markdown snapshot scope changed')
+    if supporting['milestones.md'] != linked['milestones.md']:
+        raise ValueError('Milestone snapshot and link-target hashes differ')
+    tracked = linked | supporting
+    for path, digest in tracked.items():
         if hashlib.sha256((ROOT/path).read_bytes()).hexdigest() != digest:
-            raise ValueError('Read-only linked source changed: '+path)
-    verified += len(linked)
+            raise ValueError('Read-only supporting or linked source changed: '+path)
+    verified += len(tracked)
     print(f'Review data: {sum(totals.values())} triage rows, {len(edited)} amended IDs / {len(proposals)} replacements, {verified} source hashes verified.')
     return totals
 
