@@ -91,7 +91,7 @@
           {
             "source": "engineering-fundamentals/complexity-analysis.md",
             "view": "content",
-            "checked": 252,
+            "checked": 384,
             "units": 74,
             "diagrams": 1,
             "loadedDiagrams": 1,
@@ -107,7 +107,7 @@
           {
             "source": "engineering-fundamentals/complexity-analysis.md",
             "view": "qa",
-            "checked": 90,
+            "checked": 207,
             "units": 22,
             "diagrams": 0,
             "loadedDiagrams": 0,
@@ -396,7 +396,7 @@
           {
             "source": "engineering-fundamentals/latency-vs-throughput.md",
             "view": "qa",
-            "checked": 57,
+            "checked": 61,
             "units": 22,
             "diagrams": 0,
             "loadedDiagrams": 0,
@@ -2616,7 +2616,7 @@
           {
             "source": "engineering-fundamentals/immutability.md",
             "view": "content",
-            "checked": 263,
+            "checked": 266,
             "units": 72,
             "diagrams": 1,
             "loadedDiagrams": 1,
@@ -10048,7 +10048,7 @@
           {
             "source": "computer-science/hashing.md",
             "view": "content",
-            "checked": 465,
+            "checked": 468,
             "units": 195,
             "diagrams": 1,
             "loadedDiagrams": 1,
@@ -11474,7 +11474,7 @@
           {
             "source": "computer-science/graphs.md",
             "view": "qa",
-            "checked": 71,
+            "checked": 81,
             "units": 22,
             "diagrams": 0,
             "loadedDiagrams": 0,
@@ -139435,7 +139435,7 @@
           {
             "source": "observability/slis.md",
             "view": "content",
-            "checked": 278,
+            "checked": 284,
             "units": 98,
             "diagrams": 1,
             "loadedDiagrams": 1,
@@ -139664,7 +139664,7 @@
           {
             "source": "observability/slos.md",
             "view": "content",
-            "checked": 361,
+            "checked": 365,
             "units": 105,
             "diagrams": 1,
             "loadedDiagrams": 1,
@@ -139893,7 +139893,7 @@
           {
             "source": "observability/error-budgets.md",
             "view": "content",
-            "checked": 270,
+            "checked": 276,
             "units": 86,
             "diagrams": 1,
             "loadedDiagrams": 1,

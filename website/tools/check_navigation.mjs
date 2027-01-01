@@ -4,6 +4,7 @@
 //   clicks  real mouse clicks on phase cards, start buttons, breadcrumbs, previous/next and topic-list links
 //   bars    the tab bar and step bar stay inside the page card at rest and line up with it while stuck
 //   icons   every page's site icons load and have their declared size
+//   math    formulas are visible, powers are raised, fractions are stacked and nothing leaves the text column
 // Usage: node check_navigation.mjs <puppeteer dir> <dist dir> [result.json]
 // It serves the site itself, under its real base path, and makes no external requests.
 import { createRequire } from 'module';
@@ -42,7 +43,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 // --- Results ----------------------------------------------------------------------------------------
-const counts = { pages: 0, links: 0, reachable: 0, inPageLinks: 0, clicks: 0, barChecks: 0, icons: 0 };
+const counts = { pages: 0, links: 0, reachable: 0, inPageLinks: 0, clicks: 0, barChecks: 0, icons: 0, formulas: 0 };
 const problems = [];
 const problem = (kind, where, detail) => problems.push({ kind, where, detail });
 const rendered = new Map();   // route -> { ids, links }
@@ -253,6 +254,40 @@ async function icons(page) {
   }
 }
 
+// --- math -------------------------------------------------------------------------------------------
+async function math(page, route, width) {
+  await open(page, route, { width });
+  const result = await page.evaluate(async () => {
+    const out = { count: 0, bad: [] }, tabs = [...document.querySelectorAll('.lesson-tabs [role=tab]')];
+    const seen = new Set();
+    for (const tab of tabs.length ? tabs : [null]) {
+      tab?.click(); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      document.querySelectorAll('details:not(.mobile-outline)').forEach(d => { d.open = true; });
+      for (const f of document.querySelectorAll('[role=math]')) {
+        if (seen.has(f) || !f.checkVisibility({ visibilityProperty: true })) continue;
+        seen.add(f); out.count++;
+        const fail = why => out.bad.push(`${f.dataset.tex}: ${why}`), box = f.getBoundingClientRect(), column = f.closest('[role=tabpanel],main').getBoundingClientRect();
+        if (!box.width || !box.height) fail('has no size');
+        let scroller = f.parentElement; while (scroller && !['auto', 'scroll'].includes(getComputedStyle(scroller).overflowX)) scroller = scroller.parentElement;
+        if (!scroller && (box.left < column.left - 1 || box.right > column.right + 1)) fail('leaves the text column');
+        for (const s of f.querySelectorAll('sup')) {
+          const range = document.createRange(); range.selectNode(s.previousSibling);
+          const base = range.getBoundingClientRect(), power = s.getBoundingClientRect();
+          if (!(power.bottom < base.bottom && parseFloat(getComputedStyle(s).fontSize) < parseFloat(getComputedStyle(f).fontSize))) fail('power is not raised and smaller');
+        }
+        for (const s of f.querySelectorAll('.formula-fraction')) {
+          const [top, bottom] = [...s.children].map(e => e.getBoundingClientRect());
+          if (!(top.bottom <= bottom.top + 1) || getComputedStyle(s.firstElementChild).borderBottomStyle !== 'solid') fail('fraction is not stacked');
+        }
+      }
+    }
+    return { ...out, total: document.querySelectorAll('[role=math]').length };
+  });
+  counts.formulas += result.count;
+  if (result.count !== result.total) problem('formula not shown', `${route} at ${width}px`, `${result.count} of ${result.total} can be seen`);
+  for (const b of new Set(result.bad)) problem('formula is not drawn correctly', `${route} at ${width}px`, b);
+}
+
 // --- Run --------------------------------------------------------------------------------------------
 const trees = catalog.filter(t => t.chapters.some(c => c.rendered)).map(t => ({ index: `${base}${t.slug}/`, lessons: t.chapters.filter(c => c.rendered).map(c => base + c.path.replace(/\.md$/, '/')) }));
 const tasks = [];
@@ -261,6 +296,7 @@ for (const [route, widths] of [['android/architecture/activity/', [700, 1024, 11
   for (const theme of ['dark', 'sepia', 'contrast']) tasks.push([bars, base + route, 1280, theme]);
 }
 tasks.push([icons]);
+routes.forEach((route, i) => { if (fs.readFileSync(path.join(dist, files[i]), 'utf8').includes('role="math"')) for (const width of [1280, 375]) tasks.push([math, route, width]); });
 for (const t of trees) {
   const lesson = t.lessons[Math.floor(t.lessons.length / 2)];
   tasks.push([clicks, t.index, '.path-phase-grid a'], [clicks, t.index, '.path-actions a'], [clicks, lesson, '.breadcrumbs a,.chapter-navigation a'], [topicList, lesson], [links, t.index, 375], [links, lesson, 375]);

@@ -6,6 +6,7 @@ from urllib.parse import urlsplit, unquote, quote
 import argparse, hashlib, json, os, re, shlex, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from markdown_it import MarkdownIt
+import math_text
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / 'website'
@@ -13,6 +14,7 @@ OUT = WEB / 'dist'
 CACHE = WEB / '.cache'
 SOURCE_ROOT = 'https://github.com/swarnsingh/android-staff-engineer-playbook-website/blob/main/'
 MD = MarkdownIt('commonmark', {'html': True}).enable(['table', 'strikethrough'])
+math_text.install(MD)
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import figure_maps
 import design_tokens
@@ -149,6 +151,11 @@ for path in sorted((WEB/'content').glob('corrections-*.json')):
 APPROVED_CORRECTIONS = [fix for fix in ALL_CORRECTIONS if fix.get('status') == 'approved']
 CODE_PAIRS = json.loads((WEB/'content/code-pairs.json').read_text()) if (WEB/'content/code-pairs.json').exists() else {}
 KOTLIN_ONLY = json.loads((WEB/'content/code-kotlin-only.json').read_text())
+
+
+def chapter_sources():
+    """{page path: the Markdown it is built from}, with approved corrections applied."""
+    return {p.removesuffix('.md'):corrected((ROOT/p).read_text(),p)[0] for p in PAGES}
 
 
 def source_url(path):
@@ -1005,7 +1012,7 @@ def build(skip_diagrams=False):
     design_gallery(asset_version)
     static_figures.check_coverage()
     check_links.require(OUT,BASE)
-    check_math.require(OUT)
+    check_math.require(OUT,chapter_sources())
     # Rulebook §20 "Designed visuals only": no page may show a rendered Mermaid picture.
     mermaid_pages=sorted(str(f.relative_to(OUT)) for f in OUT.rglob('*.html') if re.search(r'<img data-(original|teaching)-diagram=',f.read_text()))
     if mermaid_pages:

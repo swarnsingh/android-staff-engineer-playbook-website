@@ -1,41 +1,38 @@
 #!/usr/bin/env python3
-"""Find formulas that readers see as raw source, such as $O(N^2)$, because the site has no math rendering yet.
+"""Every formula in a chapter must be rendered, and none may reach readers as raw source such as $O(N^2)$.
 
     python3 website/scripts/check_math.py
 
-OPEN lists the pages where this is a known, unfixed problem. build.py fails when a formula appears on any
-other page or a count changes, so the problem cannot spread unnoticed and a fix must shorten this list.
+build.py runs this on every build. It reads the chapters and the built pages separately from the
+renderer: each chapter formula must appear on its page exactly as often as in the Markdown, carrying
+its original TeX, and no page may still show dollar-delimited formulas or TeX commands as text.
 """
+from collections import Counter
 import html.parser
 import re
 import sys
 from pathlib import Path
 
+import math_text
+
 DIST = Path(__file__).resolve().parents[2] / 'website/dist'
-OPEN = {
-    'computer-science/graphs': 4,
-    'computer-science/hashing': 1,
-    'engineering-fundamentals/complexity-analysis': 82,
-    'engineering-fundamentals/immutability': 1,
-    'engineering-fundamentals/latency-vs-throughput': 2,
-    'observability/error-budgets': 3,
-    'observability/slis': 3,
-    'observability/slos': 1,
-}
-NOT_PROSE = {'code', 'pre', 'script', 'style', 'svg', 'textarea', 'math'}
-# A closing dollar follows a non-space and is not followed by a digit, so prices such as "$5 to $3" do not match.
-FORMULA = re.compile(r'\$\$.+?\$\$|(?<![\w$\\])\$(?=[^\s$])[^$\n]{0,80}?(?<=[^\s$])\$(?![\w$])|\\\(.+?\\\)|\\\[.+?\\\]'
-                     r'|\\(?:frac|log|times|cdot|le|ge|sum|sqrt|text|approx|infty|Theta|Omega)\b', re.S)
+NOT_PROSE = {'code', 'pre', 'script', 'style', 'svg', 'textarea'}
+RAW = re.compile(math_text.FORMULA.pattern + r'|\\\(.+?\\\)|\\\[.+?\\\]|\\(?:frac|log|times|cdot|le|ge|leq|geq|sum|sqrt|text|approx|infty|Theta|Omega|lambda)\b', re.S)
 
 
 class Prose(html.parser.HTMLParser):
+    """The text readers see outside code, and the TeX recorded on each rendered formula."""
+
     def __init__(self, source):
         super().__init__(convert_charrefs=True)
-        self.inside, self.text = [], []
+        self.inside, self.text, self.rendered = [], [], []
         self.feed(source)
         self.close()
 
     def handle_starttag(self, tag, attrs):
+        tex = dict(attrs).get('data-tex')
+        if tex is not None:
+            self.rendered.append(tex)
         if tag in NOT_PROSE:
             self.inside.append(tag)
 
@@ -48,39 +45,48 @@ class Prose(html.parser.HTMLParser):
             self.text.append(data)
 
 
-def formulas(source):
-    return FORMULA.findall(''.join(Prose(source).text))
+def raw_formulas(source):
+    return RAW.findall(''.join(Prose(source).text))
 
 
-def scan(dist=DIST):
-    found = {f.parent.relative_to(dist).as_posix(): formulas(f.read_text(encoding='utf-8')) for f in sorted(Path(dist).rglob('*.html'))}
-    return {page: items for page, items in found.items() if items}
+def chapter_formulas(markdown):
+    """The TeX of each formula in a chapter, read without the Markdown parser. Code is skipped."""
+    prose = re.sub(r'^( *)(```+|~~~+).*?^ *\2 *$', '', markdown, flags=re.S | re.M)
+    prose = re.sub(r'(`+)(?!`).+?(?<!`)\1(?!`)', '', prose, flags=re.S)
+    return [m[0].strip('$').strip() for m in math_text.FORMULA.finditer(prose)]
 
 
-def problems(found, known=None):
-    known = OPEN if known is None else known
-    out = []
-    for page in sorted(set(found) | set(known)):
-        now, before = len(found.get(page, [])), known.get(page, 0)
-        if now > before:
-            out.append(f'{page}: {now} raw formulas, {before} known. First: {found[page][0]}')
-        elif now < before:
-            out.append(f'{page}: {now} raw formulas, {before} listed. Update OPEN in check_math.py')
-    return out
+def problems(pages, chapters):
+    """pages: {name: HTML}; chapters: {name: Markdown}."""
+    out, total = [], 0
+    for name, source in pages.items():
+        raw = raw_formulas(source)
+        if raw:
+            out.append(f'{name}: {len(raw)} formulas shown as raw text. First: {raw[0]}')
+        if name in chapters:
+            wanted, shown = Counter(chapter_formulas(chapters[name])), Counter(Prose(source).rendered)
+            total += sum(shown.values())
+            for tex in sorted(set(wanted) | set(shown)):
+                if wanted[tex] != shown[tex]:
+                    out.append(f'{name}: ${tex}$ is in the chapter {wanted[tex]} times and on the page {shown[tex]} times')
+    return out, total
 
 
-def require(dist=DIST):
-    found = scan(dist)
-    wrong = problems(found)
+def require(dist, chapters):
+    """chapters: {page path: the Markdown it was built from}."""
+    pages = {f.parent.relative_to(dist).as_posix(): f.read_text(encoding='utf-8') for f in sorted(Path(dist).rglob('*.html'))}
+    missing = set(chapters) - set(pages)
+    if missing:
+        raise ValueError(f'Pages missing from the built site: {sorted(missing)[:3]}')
+    wrong, total = problems(pages, chapters)
     if wrong:
-        raise ValueError('Raw formulas changed:\n  ' + '\n  '.join(wrong))
-    if found:
-        print(f'OPEN: {sum(map(len, found.values()))} formulas on {len(found)} pages still show as raw text such as $O(N^2)$ (check_math.py).')
+        raise ValueError('Formulas are not shown correctly:\n  ' + '\n  '.join(wrong[:12]))
+    print(f'Formulas: {total} rendered, 0 raw.')
 
 
 if __name__ == '__main__':
-    for page, items in scan().items():
-        print(f'{len(items):4d}  {page}: {", ".join(sorted(set(items))[:6])}')
-    wrong = problems(scan())
-    print('\n'.join(wrong) or 'No change from the known list.')
-    sys.exit(1 if wrong else 0)
+    import build
+    try:
+        require(DIST, build.chapter_sources())
+    except ValueError as error:
+        sys.exit(str(error))

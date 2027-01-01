@@ -138,3 +138,10 @@
 :is(.viz-cols,.viz-grid)[data-cols="1"]{--cols:1}:is(.viz-cols,.viz-grid)[data-cols="2"]{--cols:2}:is(.viz-cols,.viz-grid)[data-cols="3"]{--cols:3}:is(.viz-cols,.viz-grid)[data-cols="4"]{--cols:4}:is(.viz-cols,.viz-grid)[data-cols="5"]{--cols:5}:is(.viz-cols,.viz-grid)[data-cols="6"]{--cols:6}
 /* Shared node variants for lesson figures. */
 .node.is-lead{max-width:{{reader-blend-node-is-lead-max-width}};margin:{{reader-blend-node-is-lead-margin}}}.node.is-spaced{margin-top:{{reader-blend-node-is-spaced-margin-top}}}.node.is-gap-after{margin-bottom:{{reader-blend-node-is-gap-after-margin-bottom}}}
+
+/* Formulas from the chapters, written as HTML by math_text.py. */
+.formula sup{font-size:{{reader-blend-formula-sup-font-size}};line-height:0}
+.formula-display{display:block;text-align:center}
+.formula-fraction{display:inline-flex;flex-direction:column;max-width:100%;vertical-align:middle;text-align:center;font-size:{{reader-blend-formula-fraction-font-size}};line-height:{{reader-blend-formula-fraction-line-height}}}
+.formula-fraction>span{padding:{{reader-blend-formula-fraction-span-padding}}}
+.formula-fraction>span:first-child{border-bottom:{{reader-blend-formula-fraction-span-first-child-border-bottom}}}

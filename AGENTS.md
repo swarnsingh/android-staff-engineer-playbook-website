@@ -20,7 +20,7 @@ Use a Python with `website/requirements.txt` installed (the owner's venv: `../an
 | Check every FigureMap diagram model | `python3 website/tools/dev.py figures` |
 | In Chrome: nothing outside its box, no sideways scroll, labels fit (after `build`) | `python3 website/tools/dev.py frames` |
 | In Chrome: phone frames, readable labels and labelled local scrolls | `python3 website/tools/dev.py frames-phone` |
-| In Chrome: every internal link, real clicks, tab-bar alignment and icons (after `build`; about a minute, no network) | `python3 website/tools/dev.py navigation` |
+| In Chrome: every internal link, real clicks, tab-bar alignment, icons and formulas (after `build`; about a minute, no network) | `python3 website/tools/dev.py navigation` |
 | Request every external link (network, about 3 minutes; not part of the gate) | `python3 website/tools/dev.py links` |
 | In Chrome: audit startup and deliberately broken asset/inspector cases (after `build`) | `python3 website/tools/dev.py readiness` |
 | Everything CI runs (tests, docs check, script syntax) | `python3 website/tools/dev.py ci` |
@@ -42,11 +42,11 @@ Content-only edits to blend files also change fingerprints, so they follow the s
 
 ### Links, navigation and formulas
 
-- **Every build** runs `check_links.py` and `check_math.py`, so CI runs them too without any workflow change. The build fails on a link to a missing page, file or section, a page without a site icon, a link to the private source repository, or a new raw formula.
+- **Every build** runs `check_links.py` and `check_math.py`, so CI runs them too without any workflow change. The build fails on a link to a missing page, file or section, a page without a site icon, a link to the private source repository, a formula shown as raw text, or a formula that does not match its chapter.
 - **Chapter source links** open this repository's public copy. The build checks each copy against the hash recorded in `source-snapshot.json`.
 - **External links** change without notice. Run `dev.py links` before a release, and report its date and counts. Only "confirmed missing" (404 or 410 twice) is a broken link. "Refuse automated requests" and "did not answer" mean not verified, so open those in a browser. Results stay in `website/.cache/external-links.json`.
 - **A bad link in an original chapter** is fixed in the source playbook, never here.
-- **Known open:** math such as `$O(N^2)$` still shows as raw text. `OPEN` in `check_math.py` lists the pages and exact counts. Shorten it when rendering is added.
+- **Formulas** such as `$O(N^2)$` become HTML in `math_text.py`, with no library. It covers the commands the chapters use. A new command stops the build: add it to `SYMBOLS` or `WORDS`, with a test.
 
 ## Parallel work: one LLM owns one whole topic
 

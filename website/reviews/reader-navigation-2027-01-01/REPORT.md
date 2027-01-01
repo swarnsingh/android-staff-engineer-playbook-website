@@ -1,4 +1,4 @@
-# Reader navigation, tab bar, icon and links
+# Reader navigation, tab bar, icon, links and formulas
 
 ## Scope
 
@@ -12,6 +12,7 @@ Starts from website main `b417f74`. Original chapters and `source-snapshot.json`
 | 299 chapter-source links opened a private repository (404 for readers) | They open this repository's public copy and say so |
 | 12 dead links in the design-system gallery | The sample step list opens the real lesson |
 | 1 missing page, 1 removed paper and 4 wrong section names in website-authored sources | Replaced with the current official address |
+| 97 formulas on 8 pages, such as `$O(N^2)$`, showed as raw text | Rendered as HTML when the site is built |
 
 All 299 public copies were compared with the private file at the linked commit: every one is byte-identical. `check_review_data.py` keeps checking the recorded hashes on each build.
 
@@ -22,6 +23,7 @@ All 299 public copies were compared with the private file at the linked commit: 
 - Layout checks looked for overflow inside the reading column. None compared the bar with the card.
 - No audit looked for an icon, and two scripts ignored the `favicon.ico` error.
 - The external link check skipped the private repository and read Markdown only, not website-authored sources.
+- The preservation checks compare each page with its Markdown. Raw formulas were in both, so they matched.
 
 ## New checks, run on the old and new builds
 
@@ -32,16 +34,26 @@ All 299 public copies were compared with the private file at the linked commit: 
 | Pages without a site icon | 301 | 0 |
 | Links to a missing section | 34 | 0 |
 | Links to the private repository | 299 | 0 |
+| Formulas shown as raw text | 97 | 0 |
 
 `dev.py navigation` covers all 301 pages at 1280px, and 32 of them at 375px. It tests every rendered link for a reachable click point, follows 4,873 in-page links, makes 163 mouse clicks and takes 726 colour samples around the bars (seven widths, plus dark, sepia and contrast at 1280px).
 
 The gate runs this check before it refreshes, and rejects evidence that failed, is incomplete or is missing.
 
+## Formulas
+
+`math_text.py` turns the chapters' formulas into plain HTML: powers, fractions and the eight TeX commands in use. It adds no library, font or script. The original TeX stays on each formula, and screen readers get a plain reading such as "O(N^2)".
+
+- An unsupported command stops the build instead of showing something wrong.
+- Every build compares each page's formulas with its chapter, and fails on a raw, lost, repeated or changed one.
+- `dev.py navigation` measures all 97 at 1280px and 375px: visible, powers raised, fractions stacked, inside the text column. With deliberately broken styles it reports 18 faults.
+- Prices, code and escaped dollar signs are left alone, and tests cover them.
+
 ## Local validation
 
 - Build: 36,494 original units preserved across 299 pages; 301 source hashes verified; 22 tampering cases detected.
 - Six browser audits: 299 pages, 8,924 code checks, 1,760 question-and-answer pairs, Binder 560, Motion 13, Refinement 69, UX 278, Q&A tampering 31.
-- Desktop and 375px layout checks on 283 lessons, 465 figure models, 92 website tests, 33 docs tests, 74 Java examples, the docs check and 16 script syntax checks.
+- Desktop and 375px layout checks on 283 lessons, 465 figure models, 100 website tests, 33 docs tests, 74 Java examples, the docs check and 16 script syntax checks.
 
 ## External links
 
@@ -51,10 +63,8 @@ Run on 2027-01-01 at 14:50 UTC: 4,203 links to 1,628 addresses.
 - 2 open the right page but miss the section. Both are in original chapters, so they belong in the source playbook: `rendering.md` (`#adaptive-refresh-rate` is now `#arr`) and `localization-and-internationalization.md` (`#rtl`).
 - 8 refuse automated requests and are not verified. None is confirmed broken.
 
-## Not fixed
-
-97 formulas on 8 pages, such as `$O(N^2)$` in Complexity Analysis, still show as raw text. `check_math.py` lists them and fails if the problem spreads.
-
 ## Limits
 
-Chrome only; Safari, Firefox and real phones were not tested. External results describe that run, not future availability.
+The formula renderer covers only what the chapters use today. Square roots, subscripts and sums are not supported and would stop the build.
+
+Screen-reader labels were checked as text, not with a screen reader. Chrome only; Safari, Firefox and real phones were not tested. External results describe that run, not future availability.
