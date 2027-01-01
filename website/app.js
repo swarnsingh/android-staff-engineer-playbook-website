@@ -397,9 +397,14 @@ function watchStuckBars(){
     observer.observe(bar);
     return observer;
   });
-  $('main').style.setProperty('--sheet-width',$('main').offsetWidth+'px');
 }
-if(stickyBars.length){watchStuckBars();window.addEventListener('resize',watchStuckBars);}
+// The mask follows the card itself: Focus and other layout changes can resize it while the window stays the same.
+function fitStuckMask(){$('main').style.setProperty('--sheet-width',$('main').offsetWidth+'px');}
+if(stickyBars.length){
+  watchStuckBars();fitStuckMask();
+  window.addEventListener('resize',watchStuckBars);
+  new ResizeObserver(fitStuckMask).observe($('main'));
+}
 
 // Scroll position, not a claim that the reader has completed or understood a lesson.
 const readingProgress=$('.reading-progress');

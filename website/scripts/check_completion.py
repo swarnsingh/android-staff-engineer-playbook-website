@@ -139,7 +139,7 @@ def check(source_root=None):
  # Links, clicks, tab bars and icons, checked by dev.py gate on every page plus the home page and gallery.
  navigation=json.loads((ux/'navigation.json').read_text())
  assert navigation['done'] and navigation['ok'] and not navigation['problems'] and navigation['pages']==len(build.PAGES)+2,'Navigation check missing or failed'
- assert min(navigation[k] for k in ('links','inPageLinks','clicks','barChecks','icons','formulas'))>0,'Navigation check did not run completely'
+ assert min(navigation[k] for k in ('links','inPageLinks','clicks','barChecks','focusChecks','icons','formulas'))>0,'Navigation check did not run completely'
  focused=json.loads((REVIEW/'merged-sync-browser.json').read_text())
  assert focused['done'] and all(p['ok'] for p in focused['pages'])
  deltas=json.loads((REVIEW/'render-deltas.json').read_text())['files']

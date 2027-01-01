@@ -38,6 +38,12 @@ All 299 public copies were compared with the private file at the linked commit: 
 
 `dev.py navigation` covers all 301 pages at 1280px, and 32 of them at 375px. It tests every rendered link for a reachable click point, follows 4,873 in-page links, makes 163 mouse clicks and takes 726 colour samples around the bars (seven widths, plus dark, sepia and contrast at 1280px).
 
+It also switches Focus on and off at 1280, 1440 and 1920px without resizing the window, and compares the stuck bars' mask with the card.
+
+- **Today Focus does not change the card's width.** The card is capped at 880px and its narrowest desktop column is 971px, so readers never saw a stale mask. A sweep of 219 window widths on two lessons found no change.
+- **The mask still depended on a window resize.** With the cap lifted to 1,300px, Focus resized the card to 1,230px and the mask stayed at 880px. The mask now follows the card itself.
+- The check includes that wider case, and reports 9 faults on the earlier commit `fe13b8c`.
+
 The gate runs this check before it refreshes, and rejects evidence that failed, is incomplete or is missing.
 
 ## Formulas

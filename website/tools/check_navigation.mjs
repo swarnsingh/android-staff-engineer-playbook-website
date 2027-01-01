@@ -3,6 +3,7 @@
 //           and can be clicked (nothing covers it); every in-page link brings its section into view
 //   clicks  real mouse clicks on phase cards, start buttons, breadcrumbs, previous/next and topic-list links
 //   bars    the tab bar and step bar stay inside the page card at rest and line up with it while stuck
+//   focus   the stuck bars' mask still lines up with the card after Focus is switched on and off, with no window resize
 //   icons   every page's site icons load and have their declared size
 //   math    formulas are visible, powers are raised, fractions are stacked and nothing leaves the text column
 // Usage: node check_navigation.mjs <puppeteer dir> <dist dir> [result.json]
@@ -43,7 +44,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const origin = `http://127.0.0.1:${server.address().port}`;
 
 // --- Results ----------------------------------------------------------------------------------------
-const counts = { pages: 0, links: 0, reachable: 0, inPageLinks: 0, clicks: 0, barChecks: 0, icons: 0, formulas: 0 };
+const counts = { pages: 0, links: 0, reachable: 0, inPageLinks: 0, clicks: 0, barChecks: 0, focusChecks: 0, icons: 0, formulas: 0 };
 const problems = [];
 const problem = (kind, where, detail) => problems.push({ kind, where, detail });
 const rendered = new Map();   // route -> { ids, links }
@@ -238,6 +239,38 @@ async function bars(page, route, width, theme) {
   }
 }
 
+// --- focus ------------------------------------------------------------------------------------------
+// The card's width limit is narrower than its column today, so Focus alone does not resize it. The case with a
+// wider limit does resize it, and keeps this check able to fail if the mask stops following the card.
+async function focus(page, route, width, limit) {
+  await open(page, route, { width });
+  if (limit) await page.addStyleTag({ content: `:root{--measure-wide:${limit}!important}` });
+  await page.evaluate(() => { window.__resized = 0; addEventListener('resize', () => window.__resized++); scrollTo({ top: 2500, behavior: 'instant' }); });
+  const where = `${route} ${width}px${limit ? ` with a ${limit} card limit` : ''}`, widths = [];
+  for (const [step, on] of [['before Focus', false], ['Focus on', true], ['Focus off', false]]) {
+    if (step !== 'before Focus') await page.click('#focus-toggle');
+    let state;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      await wait(100);
+      state = await page.evaluate(() => {
+        const card = document.querySelector('main').getBoundingClientRect(), bad = [];
+        const bars = [...document.querySelectorAll('.lesson-tabs,.wt-progress')].filter(e => e.getClientRects().length);
+        for (const bar of bars) {
+          const box = bar.getBoundingClientRect(), mask = parseFloat(getComputedStyle(bar, '::after').width), left = box.left + (box.width - mask) / 2;
+          if (!bar.classList.contains('is-stuck')) bad.push(`${bar.className} is not stuck`);
+          else if (!(Math.abs(left - card.left) <= 1 && Math.abs(left + mask - card.right) <= 1)) bad.push(`${bar.className.split(' ')[0]} mask is ${mask}px wide on a ${card.width}px card`);
+        }
+        return { bad, bars: bars.length, width: card.width, on: document.body.classList.contains('focus-mode'), resized: window.__resized };
+      });
+      if (!state.bad.length) break;
+    }
+    counts.focusChecks += state.bars; widths.push(state.width);
+    if (!state.bars || state.on !== on || state.resized) problem('focus check could not run', where, `${step}: ${state.bars} bars, Focus ${state.on ? 'on' : 'off'}, ${state.resized} window resizes`);
+    for (const b of state.bad) problem('mask does not follow the card', where, `${step}: ${b}`);
+  }
+  if (limit && widths[0] === widths[1]) problem('focus check could not run', where, 'Focus did not resize the card');
+}
+
 // --- icons ------------------------------------------------------------------------------------------
 async function icons(page) {
   const wanted = new Map();
@@ -295,6 +328,8 @@ for (const [route, widths] of [['android/architecture/activity/', [700, 1024, 11
   for (const width of widths) tasks.push([bars, base + route, width, 'light']);
   for (const theme of ['dark', 'sepia', 'contrast']) tasks.push([bars, base + route, 1280, theme]);
 }
+for (const route of ['android/architecture/activity/', 'mobile-system-design/push-notifications/']) for (const width of [1280, 1440, 1920]) tasks.push([focus, base + route, width, null]);
+for (const route of ['android/architecture/activity/', 'mobile-system-design/push-notifications/']) tasks.push([focus, base + route, 1440, '1300px']);
 tasks.push([icons]);
 routes.forEach((route, i) => { if (fs.readFileSync(path.join(dist, files[i]), 'utf8').includes('role="math"')) for (const width of [1280, 375]) tasks.push([math, route, width]); });
 for (const t of trees) {
