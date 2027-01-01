@@ -1,4 +1,4 @@
-<!-- Teaching layer over exact approved source fb8354e. -->
+<!-- Teaching layer over exact approved source 88997b3. -->
 <!-- @opening -->
 <p class="story-lead">The app kept its operation key through a long offline period. The server kept the business result, but may already have forgotten the replay record. Retrying with the same key now has a boundary to cross.</p>
 
@@ -7,11 +7,16 @@
 
 An idempotency key is not an eternal receipt. Stripe API v1 documents parameter comparison, captured responses after execution begins, and reuse after pruning. Choose a retention or reconciliation policy that covers supported retries; do not copy an example TTL as a universal mobile guarantee. [Stripe API v1 replay rules](https://docs.stripe.com/api/idempotent_requests).
 
+<!-- @before Internal Mechanics :: guide -->
+### Read the saved response in a new statement
+
+The winning row may be invisible to the waiting insert’s snapshot. At PostgreSQL’s Read Committed level, a subsequent `SELECT` takes a fresh snapshot and can see the response the winner committed. [PostgreSQL Read Committed](https://www.postgresql.org/docs/current/transaction-iso.html#XACT-READ-COMMITTED) and [unique-index checks](https://www.postgresql.org/docs/current/index-unique-checks.html).
+
 <!-- @before Internal Mechanics :: animation -->
 ### Follow the key beyond its replay window
 
 <section class="pb-figure" data-pb-flow="scene" aria-label="A late retry after retention">
-<h3>Walkthrough 1. A late retry after retention</h3><p class="pb-sub">Illustrative local ledger only. Compare a retained replay record with one pruned before a late retry.</p>
+<h3>Walkthrough 1. A late retry after retention</h3><p class="pb-sub">After the first transaction commits, compare a retained replay record with one pruned before a late retry.</p>
 <div class="pb-seg" role="group" aria-label="Comparison policy"><button type="button" data-mode="retained" aria-pressed="true">Record retained</button><button type="button" data-mode="pruned" aria-pressed="false">Record pruned</button></div>
 <div class="pb-paper" role="region" aria-label="Illustrative system; scroll if needed" tabindex="0"><svg class="pb-svg" role="img" aria-label="A late retry after retention; every step is available as text below"></svg></div>
 <div class="pb-progress" aria-hidden="true"><i></i></div><div class="pb-caption" aria-live="polite"><span class="pb-count"></span><p></p></div>

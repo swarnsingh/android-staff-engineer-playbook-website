@@ -28,10 +28,12 @@ Google invented Error Budgets to solve the fundamental tension between their Sof
 
 ## Mental Model
 
-Think of a monthly allowance for buying coffee.
-- **The SLO:** "I will save 95% of my paycheck."
-- **The Error Budget:** "I have a 5% budget to spend on coffee."
-- **The Enforcement:** If it's the 15th of the month and you've spent the entire 5%, you don't get to buy coffee for the rest of the month. You drink tap water. This analogy uses a calendar budget. A rolling error budget does not reset on the first of the month, and unused headroom is no reason to create avoidable failures.
+Think of a spending limit measured over the last 30 days, not a calendar month.
+- **The SLO:** "I will keep at least 95% of the money I received in the last 30 days."
+- **The Error Budget:** the remaining 5% is what I may spend on coffee.
+- **The Enforcement:** when the last 30 days of coffee use up the 5%, I hold back on optional spending until older purchases age out of the window or my income in it grows.
+
+Like a rolling error budget, the limit does not reset on the first of the month, and unused headroom is no reason to create avoidable failures.
 
 ## Internal Mechanics
 

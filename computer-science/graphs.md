@@ -28,12 +28,12 @@ The cost of getting graphs wrong: cycles in build systems (Gradle refuses to com
 
 1. **Leonhard Euler, *Seven Bridges of Königsberg* (1736).** The first paper in graph theory. Euler proved that you couldn't walk across all seven bridges exactly once, by abstracting the city into vertices (land masses) and edges (bridges). Founded the field.
 2. **Kirchhoff's circuit laws (1845).** Applied graph theory to electrical networks, introducing spanning trees.
-3. **Dijkstra's algorithm (1959).** Edsger Dijkstra published the shortest-path algorithm; it remains the canonical reference for the problem. Found by Dijkstra in 20 minutes at a café in Amsterdam.
-4. **A* algorithm (Hart, Nilsson, Raphael, 1968).** Heuristic-guided graph search. Powers nearly every game pathfinder and map-routing app.
-5. **Tarjan's strongly connected components (1972).** Linear-time algorithm for finding cycles; foundational for dependency resolution.
-6. **Topological sort (Kahn, 1962).** Algorithm to order DAG vertices respecting dependencies.
-7. **Make (Stuart Feldman, 1976).** First widely-used build tool to use DAGs for dependency-driven compilation.
-8. **Ford-Fulkerson max-flow (1956–62).** Algorithm for maximum flow in capacity networks. Foundation of bipartite matching and modern network routing.
+3. **Ford-Fulkerson max-flow (1956–62).** Algorithm for maximum flow in capacity networks. Foundation of bipartite matching and modern network routing.
+4. **Dijkstra's algorithm (1959).** Edsger Dijkstra published the shortest-path algorithm; it remains the canonical reference for the problem. Found by Dijkstra in 20 minutes at a café in Amsterdam.
+5. **Topological sort (Kahn, 1962).** Algorithm to order DAG vertices respecting dependencies.
+6. **A* algorithm (Hart, Nilsson, Raphael, 1968).** Heuristic-guided graph search. Powers nearly every game pathfinder and map-routing app.
+7. **Tarjan's strongly connected components (1972).** Linear-time algorithm for finding cycles; foundational for dependency resolution.
+8. **Make (Stuart Feldman, 1976).** First widely-used build tool to use DAGs for dependency-driven compilation.
 9. **PageRank (Larry Page, Sergey Brin, 1996).** Treating the web as a graph and ranking by link structure; founded Google.
 10. **Modern build systems (Gradle 2007, Bazel 2015, Buck 2013).** All built on explicit DAG modeling for parallel, incremental, distributed builds.
 
@@ -183,6 +183,8 @@ DFS goes as deep as possible before backtracking. Used for cycle detection, topo
 
 ### Topological sort (Kahn's algorithm)
 
+Edges here point from prerequisite to dependent: `addEdge(u, v)` means `u` must come before `v`. For a build graph, that is `addEdge(dependency, dependent)`, for example `addEdge(":core:network", ":app")`. If your edges point from a module to what it depends on, reverse the result.
+
 ```kotlin
 fun <T> topologicalSort(graph: Graph<T>): List<T>? {
     val inDegree = mutableMapOf<T, Int>()
@@ -204,7 +206,7 @@ fun <T> topologicalSort(graph: Graph<T>): List<T>? {
 }
 ```
 
-The algorithm: repeatedly take any node with in-degree zero (nothing depends on it left), output it, decrement its neighbors' in-degrees. If a cycle exists, the nodes on it never reach in-degree zero, so the output is shorter than the vertex count and the sort fails — exactly what we want for cycle detection.
+The algorithm: repeatedly take any node with in-degree zero (no unprocessed prerequisites remain), output it, decrement its neighbors' in-degrees. If a cycle exists, the nodes on it never reach in-degree zero, so the output is shorter than the vertex count and the sort fails — exactly what we want for cycle detection.
 
 ### Dijkstra's shortest path
 

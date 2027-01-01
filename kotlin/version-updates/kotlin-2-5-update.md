@@ -61,6 +61,7 @@ Swift export is Beta, introduces the `export { swift { ... } }` DSL and supports
 
 Kotlin/JVM adds Java 28 target support, which is not equivalent to all Android runtimes supporting Java 28 APIs. KMP library publication also has a new experimental archive format; consuming it is supported, but publishing it is opt-in.
 
+- Direct integration with the Android Gradle plugin (AGP) is deprecated, and the warning appears with any AGP version, including 8.x. Projects using the `kotlin-android` plugin should move to AGP 9.0 or later and its built-in Kotlin support. KMP projects using `androidTarget` with `com.android.application` or `com.android.library` should also move to AGP 9.0 or later; library modules migrate to Google's Android-KMP library plugin and rename `androidTarget` to `android`. The minimum supported AGP version is 8.8.2. See the [Android and Gradle changes](https://kotlinlang.org/docs/whatsnew25.html).
 - The compiler requires JDK 17 or later to run. Choose a compatible Gradle daemon JDK explicitly because `jvmToolchain()` does not set the daemon's JDK.
 - The compiler rejects `-language-version` 2.0 and 2.1 and warns on 2.2.
 - Kotlin/Native drops support for Intel macOS build hosts. The `macosX64`, `tvosX64`, `watchosX64` and `watchosArm32` targets now cause errors. Kotlin/Native Android NDK targets are deprecated.
@@ -68,6 +69,7 @@ Kotlin/JVM adds Java 28 target support, which is not equivalent to all Android r
 ## Upgrade Checklist
 
 - Verify the daemon JDK on developer machines and CI. Audit explicit language-version settings and Native target declarations before bumping Kotlin.
+- Check for the AGP integration deprecation warning. Plan the move to AGP 9.0 or later as its own migration, especially where warnings fail the build or KMP modules declare `androidTarget`.
 - Inventory compiler plugins and their Kotlin compatibility, including Compose, DI, symbol processing and serialization. Keep Kotlin, AGP, JDK, KSP, compiler plugins, Xcode and deployment targets on a tested matrix.
 - Compile each configured target; run JVM and device regression tests and review Kotlin diagnostics, public ABI and generated API changes.
 - Keep Experimental features behind controlled experiment boundaries. Treat Beta export as an explicit consumer/distribution decision.

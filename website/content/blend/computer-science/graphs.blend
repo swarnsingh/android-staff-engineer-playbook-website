@@ -10,7 +10,7 @@ A graph is nodes plus edges, with no rule about parents. That freedom models net
 - **Fewest hops** with unweighted edges: breadth-first search with a queue, O(V + E).
 - **Can I reach it, or find every connected piece:** depth-first or breadth-first search with a visited set.
 - **Cheapest path** with non-negative weights: Dijkstra's algorithm with a priority queue, O((V + E) log V). Negative weights need Bellman-Ford.
-- **Valid build or task order:** topological sort of a directed acyclic graph. If Kahn's algorithm cannot remove every node, the leftovers sit on a cycle.
+- **Valid build or task order:** topological sort of a directed acyclic graph. If Kahn's algorithm cannot remove every node, the remaining nodes are on a cycle or blocked by one.
 - **Are these two items connected,** asked many times while edges are added: union-find.
 
 <!-- @after Internal Mechanics :: check -->

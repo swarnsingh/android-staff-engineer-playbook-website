@@ -116,7 +116,10 @@ Use this when you are already a strong Senior engineer and want to understand St
 4. **Operate production systems:** [Incident Response & On-Call](leadership/incident-response-on-call.md), [SLOs](observability/slos.md), [Alerting](observability/alerting.md), and [Release Strategy](release-engineering/release-strategy.md)
 5. **Make risk visible:** [Security & Privacy](mobile-system-design/security-and-privacy.md), [Privacy, GDPR & Data Residency](security/privacy-gdpr-data-residency.md), [Privacy Sandbox: Rise, Retirement & What Replaces It](security/privacy-sandbox.md), and [Kill Switches](release-engineering/kill-switches.md)
 
-**Checkpoint** — you're ready to move on when you can answer these without reopening the files:
+6. **Prioritize investments:** [Architecture Economics](platform-engineering/architecture-economics.md) and [AI-Assisted Engineering](platform-engineering/ai-assisted-engineering.md)
+7. **Deliver evidence:** complete one or more [Staff Engineering Capstones](leadership/staff-engineering-capstones.md), with an independent review where possible.
+
+**Checkpoint** — use these questions for reasoning practice, then produce reviewable capstone artifacts:
 
 1. Why does a lint rule outleverage a design-review comment, and what rollout sequence gets it to `error` severity without a baseline revolt?
 2. Privacy Sandbox died while scoped storage shipped. What structural difference between the two migrations predicted both outcomes?

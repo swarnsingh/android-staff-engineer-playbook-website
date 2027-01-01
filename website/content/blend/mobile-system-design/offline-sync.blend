@@ -8,7 +8,8 @@
      Source PR #61 (merged as fe82316) resolved findings OS1 and OS2: unique push work uses KEEP, every op including delete
      carries a clientId, and a foreground check plus a periodic outbox sweep reschedule pushes the enqueue missed.
      The two queued ops stay illustrative upserts, one per note, matching source PR #62 (one op per note per batch;
-     dirty clears only when no op for the note remains; a conflict removes the note's queued ops, already kept in the conflict copy). -->
+     dirty clears only when no op for the note remains; a conflict removes the note's queued ops, already kept in the conflict copy).
+     Source PR #87 clarified that the worker drains sendable batches in the same run and retries only when the run cannot continue. -->
 
 <!-- @after 7. Deep Dive: Outbox + Conflict Resolution (15 min) :: animation -->
 ### Replay the outbox after the network returns
@@ -73,7 +74,7 @@
   },
   {
     "label": "Done, then pull",
-    "caption": "The outbox is empty, so PushWorker returns Result.success(); rows left over would return Result.retry(). PullWorker then fetches deltas since the last change token.",
+    "caption": "No sendable rows remain, so PushWorker returns Result.success(). It would drain another sendable batch in the same run. Result.retry() reschedules a run that cannot continue, with backoff. PullWorker now fetches deltas since the last change token.",
     "state": {"worker": "done", "notes": "done"},
     "text": {"workerV": "success", "eventV": "push done → pull deltas"}
   }

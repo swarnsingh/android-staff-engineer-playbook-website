@@ -164,11 +164,17 @@ interface State<out T> {
 }
 ```
 
-**Tells the compiler:** "Properties may change, but the change is observable through the snapshot system. `equals()` returns are still reliable."
+**Tells the compiler**, for a class or interface, that all of these hold:
+
+- `equals` always returns the same result for the same two instances.
+- When a public property changes, composition is notified.
+- All public property types are stable.
+
+On a function or property, it promises the same result for the same parameters. This is only meaningful when the parameters and result are themselves stable, immutable or primitive. The compiler does not verify either promise.
 
 When to use:
 - An interface or class that *does* have mutable state, but the mutation is tracked properly (via `MutableState` or similar).
-- A function that returns a stable value (e.g., `@Stable fun Modifier.padding(8.dp)` declares the resulting modifier as stable).
+- A function or property that gives the same result for the same inputs (e.g., foundation declares `@Stable fun Modifier.padding(all: Dp): Modifier`).
 
 `@Stable` is a weaker guarantee than `@Immutable`. Most app code wants `@Immutable`; framework / library code uses `@Stable` for stateful but observable interfaces.
 
@@ -177,7 +183,7 @@ When to use:
 | Annotation | Guarantees | Use when |
 |---|---|---|
 | `@Immutable` | All properties never change after construction | You have a UI state class with `List<T>` you don't mutate |
-| `@Stable` | `equals()` is reliable; mutation is properly observed by Compose | You have a custom state holder interface |
+| `@Stable` | `equals()` is consistent; public changes notify composition; public property types are stable | You have a custom state holder interface |
 | (neither) | Compose infers from the structure | All properties are primitives + `String` + stable types |
 
 ---
@@ -365,12 +371,14 @@ Pre-allocating the lambdas in the parent and passing references through stays sk
 
 ### Pattern 3: Stable accessor function
 
+**Versions:** Kotlin, Jetpack Compose · Minimum version unknown · Tested: Kotlin 2.4.21, Compose 1.12.1
+
 ```kotlin
 @Stable
-fun formatPrice(cents: Long): String = NumberFormat.getCurrencyInstance().format(cents / 100.0)
+fun discountedCents(cents: Long, percentOff: Int): Long = cents * (100 - percentOff) / 100
 ```
 
-Marks the return as stable so wrap-then-pass patterns don't break skipping.
+The annotation promises the same result for the same parameters; it does not make a return type stable. Do not put it on a function that also reads ambient state, such as currency formatting that depends on the default locale.
 
 ### Pattern 4: Wrapper for inherently-unstable third-party types
 
@@ -471,4 +479,5 @@ Crude but effective. Or use the stability config file.
 
 ### Official verification references
 
-- [Primary documentation or owning implementation](https://developer.android.com/develop/ui/compose/performance/stability/fix)
+- [Fix stability issues in Compose](https://developer.android.com/develop/ui/compose/performance/stability/fix)
+- [`@Stable` API reference: the contract](https://developer.android.com/reference/kotlin/androidx/compose/runtime/Stable)

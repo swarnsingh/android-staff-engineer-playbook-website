@@ -2,32 +2,34 @@
 
 ## Overview
 
-An Application Not Responding (ANR) error is the single worst user experience in Android. It is a catastrophic failure where the Operating System detects that your application's Main Thread has been completely blocked for an extended period.
+An Application Not Responding (ANR) error means the system gave a monitored app operation a deadline and the app missed it. A blocked or overloaded main thread is the usual thing to investigate, but the monitored operation is not always input: [Android lists](https://developer.android.com/topic/performance/vitals/anr) input dispatch, service execution, the `startForeground()` call after `startForegroundService()`, broadcast receivers and `JobService` callbacks. A broadcast that uses `goAsync()`, for example, can time out because `finish()` is never called even though the main thread is idle.
 
 ANR handling depends on the monitored operation, visibility and system policy. It may produce a dialog or background diagnostic; detection does not universally freeze or kill the process.
 
-A Staff Engineer understands that ANRs are not just "slow code." They are fundamental architectural failures involving Synchronous I/O, Deadlocks, or abusive BroadcastReceivers. Google Play Console heavily penalizes apps with high ANR rates, aggressively down-ranking them in search results.
+A Staff Engineer treats an ANR as evidence about a specific deadline rather than only "slow code": common causes include main-thread I/O or computation, lock contention and deadlock, slow binder calls and unfinished component work. ANRs also matter for distribution. User-perceived ANR rate is a [core vital](https://developer.android.com/topic/performance/vitals), and exceeding its bad-behavior thresholds (0.47% of daily active users overall, or 8% on a single device model, when checked in January 2027) can reduce an app's visibility on Google Play.
 
 ## Why It Matters
 
 If an app crashes with a `NullPointerException`, the app dies instantly. The user can reopen it. 
 An input ANR can coincide with an unresponsive UI; a component ANR can occur without visible UI. Inspect the reason, traces and user-perceived metric instead of assuming identical UI/process handling.
 
-ANRs are often invisible to the developer during testing because developers test on $1000 flagship phones. In production, users run your app on $150 budget devices in battery-saving mode, where flash storage is incredibly slow. A file write that takes 2ms on a Pixel 8 might take 6000ms on a budget device, triggering a massive ANR.
+ANRs can be hard to reproduce when development devices are faster than the devices in the field. Storage speed, memory pressure, CPU contention and power saving can all stretch an operation that looks instant on a development phone, so test on representative low-end hardware and read field data by device.
 
 ## Historical Context
 
-In the early days of Android, ANRs were the leading cause of user abandonment. The OS rules were simple but unforgiving:
+These are the default deadlines to know today. They depend on the component, app state and Android release, and device makers can differ:
 - **Input Dispatching Timeout:** 5 seconds. If the user touches the screen and the Main Thread cannot process the event within 5 seconds, ANR.
 - **Broadcast receiver timeout:** Depends on intent priority and Android release. Before Android 14, foreground-priority broadcasts use 10 seconds and background-priority broadcasts 60 seconds. Android 14+ permits 10–20 and 60–120 seconds respectively depending on CPU starvation. `goAsync()` still requires `finish()` within the same timeout.
 - **Execute-service timeout:** Default 20 seconds for foreground service execution and 200 seconds for background service execution, including cold startup and the relevant lifecycle callback. This is distinct from the foreground-service promotion timeout and service-type running-duration limits.
+- **Foreground-service promotion:** after `startForegroundService()`, the service must call `startForeground()` within 5 seconds.
+- **JobService callbacks:** `onStartJob()` and `onStopJob()` must return within a few seconds; see [JobScheduler callback timeouts](#jobscheduler-callback-timeouts).
 
 DataStore is recommended for many small-data use cases because it offers asynchronous, transactional APIs. SharedPreferences is not formally deprecated or universally forbidden; inspect its blocking and lifecycle-write behavior.
 
 ## First Principles
 
 1.  **The Main Thread Rule:** The Main Thread (UI Thread) must *only* be used for UI updates and responding to user input.
-2.  **I/O is Evil:** Network calls, Database queries, and File Reads/Writes are fundamentally unpredictable. They must never touch the Main Thread.
+2.  **Keep I/O off the main thread:** Network calls, database queries and file reads or writes have unpredictable latency.
 3.  **The ANR Traces File:** Older Android versions used `/data/anr/traces.txt`; newer releases use `/data/anr/anr_*` files. Access depends on build/device privileges. Use bug reports and Play diagnostics, or `ApplicationExitInfo` on API 30+ when an ANR trace is available, rather than assuming every production app can read `/data/anr`.
 
 ## Mental Model
@@ -98,7 +100,7 @@ This trace tells you the exact story:
 
 **The Hidden `SharedPreferences.apply()` ANR**
 
-This is the most common ANR in the history of Android, and the exact reason `DataStore` was invented.
+`SharedPreferences.apply()` looks asynchronous, but pending writes can still block the main thread. The [API documentation](https://developer.android.com/reference/android/content/SharedPreferences.Editor#apply()) calls this a common source of ANRs. [DataStore](https://developer.android.com/topic/libraries/architecture/datastore) is the asynchronous, transactional alternative.
 
 ```kotlin
 // In the ViewModel or Activity
@@ -109,11 +111,9 @@ fun saveDraft() {
 ```
 
 **The Trap:**
-`apply()` commits to memory instantly, then schedules an asynchronous disk write on a background thread.
-However, if the user hits the Home Button, the OS calls `Activity.onStop()`.
-Inside the Android OS source code, the `ActivityThread` explicitly calls a method named `QueuedWork.waitToFinish()`.
-This method **blocks the Main Thread** until *all* pending `apply()` disk writes are finished.
-If the flash storage is slow, `onStop` takes 6 seconds. BOOM. ANR.
+`apply()` updates the in-memory preferences immediately and starts an asynchronous disk write.
+The framework waits for in-flight writes to finish when Activities or Services change state. In AOSP's `ActivityThread`, that wait is `QueuedWork.waitToFinish()`, called for example while an Activity is stopping and after service start and stop handling.
+The wait is on the main thread, so a large or slow pending write can delay the lifecycle transition long enough to contribute to an ANR.
 
 *(Fix: Migrate to `DataStore`, or use `commit()` on a strictly defined `Dispatchers.IO` coroutine).*
 
@@ -192,7 +192,7 @@ Do not page every ANR threshold crossing. Page when the app is currently unusabl
 2. **Explain the role of the Android OS `InputDispatcher` and the 5-second timer in triggering an ANR.**
    InputReader/InputDispatcher in system_server deliver events to the target window over an input channel and track acknowledgement. The default input-dispatch deadline is commonly five seconds; inspect the actual reason and system configuration.
 3. **Why does `SharedPreferences.apply()`, which claims to be asynchronous, frequently cause ANRs during Activity lifecycle transitions?**
-   `apply()` schedules async disk writes, but during `onStop()`, the OS strictly waits for all pending writes to finish. If flash storage is slow, the Main Thread blocks, easily breaching the 5-second limit.
+   `apply()` updates memory and writes to disk asynchronously, but the framework waits for in-flight writes during Activity and Service state changes. A slow or large write therefore blocks the main thread in a lifecycle transition and can contribute to an ANR.
 4. **If an ANR trace shows the Main Thread in a `Blocked` state waiting on a lock, what are your next steps to debug the issue?**
    Find the lock's memory address in the trace, identify which background thread currently holds it, and investigate why that background thread hasn't released the lock (e.g., deadlock or massive I/O).
 5. **How does Android's `StrictMode` API help teams prevent ANRs before they reach production?**
@@ -216,10 +216,12 @@ Do not page every ANR threshold crossing. Page when the app is currently unusabl
 
 ### Official verification references
 
-- [Primary documentation or owning implementation](https://developer.android.com/reference/android/content/SharedPreferences)
-- [Primary documentation or owning implementation](https://developer.android.com/reference/android/os/StrictMode.ThreadPolicy.Builder)
-- [Primary documentation or owning implementation](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs)
-- [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/lock.html)
-- [Primary documentation or owning implementation](https://source.android.com/docs/core/interaction/input)
-- [Primary documentation or owning implementation](https://support.google.com/googleplay/android-developer/answer/9844486)
-- [Android ANR diagnosis and trace collection](https://developer.android.com/topic/performance/vitals/anr)
+- [`SharedPreferences.Editor.apply()`: pending writes and lifecycle transitions](https://developer.android.com/reference/android/content/SharedPreferences.Editor#apply())
+- [AOSP `ActivityThread`: where pending writes are awaited](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/app/ActivityThread.java)
+- [`StrictMode.ThreadPolicy.Builder`](https://developer.android.com/reference/android/os/StrictMode.ThreadPolicy.Builder)
+- [Diagnose and fix ANRs](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs)
+- [`kotlinx.coroutines` `Mutex.lock`](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/lock.html)
+- [AOSP input architecture](https://source.android.com/docs/core/interaction/input)
+- [Play Console: Android vitals](https://support.google.com/googleplay/android-developer/answer/9844486)
+- [ANR triggers, diagnosis and trace collection](https://developer.android.com/topic/performance/vitals/anr)
+- [Android vitals: core vitals and bad-behavior thresholds](https://developer.android.com/topic/performance/vitals)
