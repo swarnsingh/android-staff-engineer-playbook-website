@@ -209,7 +209,7 @@ This sets:
 | DI | Hilt |
 | Network | OkHttp + Retrofit (or Ktor 3 if KMP) |
 | WebSocket | OkHttp WebSocket |
-| Persistence | Room 2.7+ |
+| Persistence | Room (evaluate stable Room 3 for new development) |
 | Encrypted persistence | Direct Android Keystore key + versioned ciphertext (or DataStore + Tink) |
 | DB encryption | SQLCipher |
 | Image loading | Coil 3 |

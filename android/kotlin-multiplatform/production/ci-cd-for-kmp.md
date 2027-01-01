@@ -34,17 +34,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: 17
       
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
         with:
+          cache-provider: basic
           cache-read-only: true
       
       - name: Run shared module JVM tests
@@ -65,31 +66,33 @@ jobs:
     timeout-minutes: 30
     # Required pre-merge Apple evidence; cancellation can discard superseded runs.
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: 'zulu'
           java-version: 17
       
       # Cache the massive Kotlin/Native compiler toolchain
       - name: Cache Kotlin/Native compiler
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml') }}
           restore-keys: konan-${{ runner.os }}-
       
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       
       - name: Run iOS Simulator tests
         run: ./gradlew :shared:iosSimulatorArm64Test
       
       - name: Upload test report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-test-report
           path: shared/build/reports/tests/iosSimulatorArm64Test/
@@ -110,12 +113,14 @@ jobs:
   release:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: zulu
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
       - name: Validate semantic version
         run: '[[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
       - name: Test Apple target and build release framework
@@ -125,7 +130,7 @@ jobs:
           cd shared/build/XCFrameworks/release
           zip -r SharedCode.xcframework.zip SharedCode.xcframework
           echo "CHECKSUM=$(shasum -a 256 SharedCode.xcframework.zip | awk '{print $1}')" >> "$GITHUB_ENV"
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           files: shared/build/XCFrameworks/release/SharedCode.xcframework.zip
@@ -159,23 +164,24 @@ jobs:
 
 ## 2. Cost Analysis
 
-### GitHub Actions Pricing (2024)
+### GitHub Actions Pricing (December 2026)
 
 | Runner Type | Per-Minute Cost | Typical KMP Use |
 |---|---|---|
-| `ubuntu-latest` | $0.008 | JVM tests, lint, formatting |
-| `macos-14` (M1) | $0.08 | iOS compilation, simulator tests |
-| `macos-13` (Intel) | $0.08 | Legacy, avoid if possible |
+| Standard Linux x64 (2-core) | $0.006 | JVM tests, lint, formatting |
+| Standard macOS (Apple silicon) | $0.062 | iOS compilation, simulator tests |
+
+[Runner pricing](https://docs.github.com/en/billing/reference/actions-runner-pricing) varies by SKU. Kotlin 2.5 no longer supports Intel macOS hosts; use Apple silicon and verify the current [runner image and Xcode availability](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
 
 ### Cost Scenario: 50 PR Commits/Day
 
 | Strategy | Daily Cost | Monthly Cost |
 |---|---|---|
-| **Naive:** Run everything on macOS for every commit | 50 × 15min × $0.08 = **$60/day** | **$1,800/month** |
-| **Split:** JVM on Linux + iOS only on merge | (50 × 5min × $0.008) + (5 × 15min × $0.08) = **$8/day** | **$240/month** |
-| **Smart Split:** JVM on Linux + iOS only when shared code changes | Even lower — iOS tests skip for pure Android/UI changes | **~$120/month** |
+| **Naive:** Run everything on macOS for every commit | 50 × 15min × $0.062 = **$46.50/day** | **$1,395/month** |
+| **Split:** JVM on Linux + iOS only on merge | (50 × 5min × $0.006) + (5 × 15min × $0.062) = **$6.15/day** | **$184.50/month** |
+| **Smart Split:** JVM on Linux + iOS only when shared code changes | Depends on shared-code change frequency | Measure actual usage |
 
-The table is an illustrative calculation using its stated historical prices and assumed workload, not a measured saving or mandatory architecture. Preserve required Apple checks before merge; measure cancellation, batching and runner choices against the team's actual workload.
+The table is an illustrative calculation using its stated December 2026 standard-runner rates and a 30-day assumed workload, excluding included minutes, not a measured saving or mandatory architecture. For personal learning projects, stay within no-cost allowances or run checks locally rather than purchasing runner minutes. Preserve required Apple checks before merge; measure cancellation, batching and runner choices against the team's actual workload.
 
 ---
 
@@ -200,7 +206,7 @@ flowchart TD
 
 ```yaml
 - name: Cache Kotlin/Native compiler
-  uses: actions/cache@v4
+  uses: actions/cache@v6
   with:
     path: ~/.konan
     key: konan-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml') }}
@@ -218,12 +224,13 @@ Beyond caching the compiler, you should cache **compilation outputs** (the actua
 
 ```yaml
 - name: Setup Gradle
-  uses: gradle/actions/setup-gradle@v3
+  uses: gradle/actions/setup-gradle@v6
   with:
+    cache-provider: basic
     cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 ```
 
-**`cache-read-only: true` on PRs:** PR builds read from the cache populated by `main` builds but don't write to it. This prevents cache pollution from feature branches while still benefiting from cached dependencies.
+**`cache-read-only: true` on PRs:** PR jobs can reuse the cache populated by `main` builds on an exact cache-key match. Only jobs on `main` save cache entries in this example.
 
 ### Local Build Cache
 
@@ -250,35 +257,55 @@ True **Remote Build Execution** requires a build system and execution service th
 
 ## 5. KMMBridge (Automating the Entire Pipeline)
 
-**KMMBridge** (by Touchlab) is a Gradle plugin that automates Steps 1-4 of the release pipeline (build XCFramework → zip → upload → update Package.swift):
+**KMMBridge** (by Touchlab) builds and packages the XCFramework, publishes the archive, and generates the Swift package manifest in the checkout.
 
 ```kotlin
 // shared/build.gradle.kts
 plugins {
-    id("co.touchlab.kmmbridge") version "0.6.1"
+    id("co.touchlab.kmmbridge.github") version "1.2.1"
 }
+
+version = providers.gradleProperty("releaseVersion").getOrElse("0.0.0-dev")
 
 kmmbridge {
-    // Choose artifact hosting
-    githubReleaseArtifacts()  // or: s3PublicArtifacts("bucket-name")
-    
-    // Generate SPM Package.swift
-    spm()
-    
-    // Version strategy
-    // Use the selected KMMBridge release's current version configuration; project.version supplies the release version.
+    gitHubReleaseArtifacts()
+    spm(swiftToolVersion = "5.9") { iOS { v("15") } }
 }
 ```
 
-**With KMMBridge, the release workflow becomes:**
+This is a documented [1.2.1 example baseline](https://touchlab.co/kmmbridge-1.2.1), not a claim that it is the latest compatible release. See the [plugin ID migration](https://touchlab.co/kmmbridge/upgradingfrom10) and validate the selected Kotlin, Gradle and Xcode combination.
+
+In Pipeline B, keep the approved source-tag trigger, job setup, version validation and simulator tests. Replace the manual XCFramework assembly and packaging, `action-gh-release`, and hand-written manifest steps with the two steps below. The Gradle property sets `project.version` to the exact source tag, including the `v` prefix. KMMBridge creates the GitHub Release for that existing Git tag. The source tag must have no GitHub Release when this step starts because the plugin's default rejects an existing release. [KMMBridge release implementation](https://github.com/touchlab/KMMBridge/blob/1.2.1/kmmbridge-github/src/main/kotlin/co/touchlab/kmmbridge/github/GithubReleaseArtifactManager.kt) · [GitHub release API](https://docs.github.com/en/rest/releases/releases#create-a-release)
+
+Use a separate package repository as in Pipeline B. Its SwiftPM tag will point to the commit containing the generated manifest, while the source tag stays on the code that built the framework. The source job grants `contents: write` for its token, and the package step uses the separate repository's write credential. [KMMBridge Gradle task registration](https://touchlab.co/kmmbridge/ci/gradletasks) · [Manifest generation implementation](https://github.com/touchlab/KMMBridge/blob/1.2.1/kmmbridge/src/main/kotlin/co/touchlab/kmmbridge/dependencymanager/SpmDependencyManager.kt)
+
 ```yaml
 - name: Publish KMP Framework
-  run: ./gradlew kmmBridgePublish
   env:
-    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    GITHUB_PUBLISH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  run: |
+    ./gradlew :shared:kmmBridgePublish -PENABLE_PUBLISHING=true \
+      -PreleaseVersion="$GITHUB_REF_NAME" \
+      -PGITHUB_PUBLISH_TOKEN="$GITHUB_PUBLISH_TOKEN" \
+      -PGITHUB_REPO="$GITHUB_REPOSITORY"
+
+- name: Commit and tag the generated Swift package
+  env:
+    GH_TOKEN: ${{ secrets.SPM_REPO_TOKEN }}
+  run: |
+    gh auth setup-git
+    gh repo clone your-org/shared-kmp-spm spm-repo
+    cp Package.swift spm-repo/Package.swift
+    cd spm-repo
+    git config user.name "release-bot"
+    git config user.email "release-bot@users.noreply.github.com"
+    git add Package.swift
+    git commit -m "Release $GITHUB_REF_NAME"
+    git tag "$GITHUB_REF_NAME"
+    git push --atomic origin HEAD "$GITHUB_REF_NAME"
 ```
 
-One command handles XCFramework compilation, zipping, GitHub Release creation, SHA256 computation, and Package.swift update.
+The publish task compiles the XCFramework, packages and uploads it, computes its checksum, and updates `Package.swift` locally. The second step makes the generated manifest available to SwiftPM consumers. If that step fails after the artifact is published, recover the manifest against the existing asset and checksum, then retry only the package repository operation.
 
 ---
 
@@ -298,8 +325,8 @@ detect-changes:
   outputs:
     shared-changed: ${{ steps.filter.outputs.shared }}
   steps:
-    - uses: actions/checkout@v4
-    - uses: dorny/paths-filter@v3
+    - uses: actions/checkout@v7
+    - uses: dorny/paths-filter@v4
       id: filter
       with:
         filters: |

@@ -100,7 +100,7 @@ The reusable `standard-pr.yml` workflow:
 - Detects affected modules from the Git diff and the project dependency graph (a platform-owned Gradle task or an affected-module plugin; Gradle has no built-in task for this).
 - Runs unit tests + lint + ktlint + detekt + dependency-analysis on affected modules only.
 - Runs Paparazzi snapshot tests.
-- Runs an instrumented smoke test on a Firebase Test Lab matrix.
+- Runs an instrumented smoke test on a device matrix. For an existing Firebase Test Lab matrix, see the [migration guidance](../release-engineering/ci-cd-for-mobile.md#7-ui-tests-on-firebase-test-lab).
 - Reports back to GitHub via checks API.
 
 The `@v3` ref can be a SHA, a release tag or a branch. When the Platform team moves the `v3` tag or branch to a new commit (e.g., adding a new lint rule), every consumer picks it up on its next run. A breaking change ships as `@v4`, which consumers adopt only by changing the ref. GitHub notes that pinning to a commit SHA is the safest option for stability and security, at the cost of manual upgrades.
@@ -387,6 +387,9 @@ The Director funds the team. You report on the dashboard quarterly. Repeat.
    Quarantine the tests immediately so the main branch stays unblocked. File a ticket assigned to the owning team with a strict SLA (e.g., 2 weeks). If not fixed by the deadline, delete the tests.
 
 ## Further Reading
+
+- [Architecture economics](architecture-economics.md) — fund platform improvements on their incremental value and total ownership cost.
+- [AI-assisted engineering](ai-assisted-engineering.md) — evaluate governed developer-tool adoption using outcomes and risk controls.
 
 - [`build-graph-scaling.md`](build-graph-scaling.md) — the build is the platform's most-used surface.
 - [`design-systems-architecture.md`](design-systems-architecture.md) — UI platform as a product.

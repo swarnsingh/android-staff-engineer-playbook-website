@@ -43,6 +43,8 @@ The tiers themselves are defined in [`unit-testing.md`](unit-testing.md#the-test
 | Real-device lab (Firebase Test Lab, device farms) | Nightly + release branch | Tens of minutes | High (hardware, OEM) | Nightly / release |
 | Full E2E journeys | Nightly + release candidates | High | Highest | Release qualification |
 
+For existing device matrices, see the [Test Lab migration guidance](../../release-engineering/ci-cd-for-mobile.md#7-ui-tests-on-firebase-test-lab).
+
 Placement rules that keep the system honest:
 
 - **The PR gate is a latency budget first.** Pick a number (e.g., p95 ≤ 15 min) and treat regressions like production latency regressions. Everything that doesn't fit moves down the topology, not into the gate.

@@ -254,6 +254,8 @@ A "no" with feedback you can act on is a *plan*, not a rejection. A resubmission
 
 ## Further Reading
 
+- [Staff engineering capstones](../leadership/staff-engineering-capstones.md) — structured practice with explicit evidence and anti-answers; differentiate a simulated exercise from production results.
+
 - [`scope-and-ambiguity.md`](scope-and-ambiguity.md) — what Staff-shaped work looks like.
 - [`senior-to-staff-progression.md`](senior-to-staff-progression.md) — what shifts at the rung jump.
 - [`technical-leadership.md`](technical-leadership.md) — the leadership dimension that gets packet evidence.

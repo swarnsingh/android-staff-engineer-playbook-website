@@ -95,6 +95,8 @@ The declarative path, available since Android 7.0 (API 24), puts pins in XML. Ve
 
 ---
 
+**Android platform trust defaults:** Android 16 makes Certificate Transparency (CT) available as opt-in. On Android 17 and later, apps targeting API 37 or higher have CT and Encrypted Client Hello (ECH) enabled by default in Network Security Config. CT checks certificate logging, and the result depends on configuration and trust anchors. ECH encrypts SNI when the networking library, server and DNS support negotiation. Other connection metadata, including the destination IP, remains visible. A bundled TLS stack may handle these settings independently. Test custom trust anchors, hostname validation, CT and ECH separately across the supported OS and networking-stack matrix. [Android 17 target changes](https://developer.android.com/about/versions/17/behavior-changes-17)
+
 ## 4. Programmatic Pinning with OkHttp (For Custom Stacks)
 
 When you need runtime control (different pins per build flavor, kill switch, custom error handling), use OkHttp's `CertificatePinner`:
@@ -356,6 +358,8 @@ Integration test on a real device against staging with intentionally wrong pin �
 ---
 
 ## 13. Further Reading
+
+- [Network security configuration](https://developer.android.com/privacy-and-security/security-config) — CT and ECH API-level defaults and networking-library qualifications.
 
 - [Android Developers — Network Security Configuration](https://developer.android.com/training/articles/security-config) — official guide.
 - [OkHttp CertificatePinner API](https://github.com/square/okhttp/blob/master/okhttp/src/commonJvmAndroid/kotlin/okhttp3/CertificatePinner.kt) — programmatic API.

@@ -341,6 +341,10 @@ Triggered: on FCM hint, on app foreground, on periodic 30-min schedule.
 
 ---
 
+### Live Updates for ongoing user-visible progress
+
+On Android 16+, a qualifying notification can be [promoted as a Live Update](https://developer.android.com/develop/ui/views/notifications/live-update). Use this for meaningful, ongoing, user-initiated progress (a delivery or navigation session), not marketing or routine inbox traffic. For example, `ProgressStyle` expresses milestones and movement using platform UI. Request `POST_PROMOTED_NOTIFICATIONS` in the manifest, mark the notification ongoing, set a title and request promoted ongoing status; avoid custom views, group summaries and minimum-importance channels. Respect the ordinary posting permission and channel preferences as well. The system and OEM determine promotion, and users can dismiss or demote it. Maintain a standard notification fallback, reconcile the underlying job from the authoritative backend, and clear the notification once the work ends.
+
 ## 8. Trade-offs
 
 ### Where templates live
@@ -401,7 +405,7 @@ Triggered: on FCM hint, on app foreground, on periodic 30-min schedule.
 ## 10. Follow-up Questions
 
 > **Q: User has 3 devices; should they get 3 push notifications?**
-> Yes (one per device token). Reads sync across devices through the inbox — dismissing on one device updates the server inbox; the others see the updated read state on next sync.
+> Yes, send to each eligible registered installation (FCM FID, legacy FCM token during migration, or APNs device token for iOS). Maintain account-to-installation associations and deduplicate targets; see [FCM installation registration](push-notifications.md#fcm-installation-registration). Reads sync across devices through the inbox — dismissing on one device updates the server inbox if the client reports that action; the others see the updated read state on next sync.
 
 > **Q: Marketing wants to send a campaign at 9am local time per user — how?**
 > Capper + scheduler. Triggers are enqueued ahead of time; a scheduler dispatches at `userLocalNow == 09:00`. Easy with a per-user `nextEligibleAt` field.

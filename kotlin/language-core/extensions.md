@@ -220,6 +220,8 @@ val tip = Money.fromDollars(2.50)
 
 This is how you add "static factory methods" to existing types. The companion object is itself a real object, and you're extending it. The Kotlin stdlib uses this pattern for `String.Companion.format(...)`.
 
+Kotlin 2.5 adds [Experimental companion extensions and blocks](../version-updates/kotlin-2-5-update.md): a top-level `companion` extension can target a type with no companion object, while a `companion {}` block can declare type-level members without instantiating a companion object. Enable `-Xcompanion-blocks-and-extensions` only for evaluation. Existing companion-object examples remain valid and are the stable baseline; consider Java/static interop and generated ABI before moving public APIs.
+
 ---
 
 ## Architecture

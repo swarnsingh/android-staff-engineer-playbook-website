@@ -66,7 +66,8 @@ def phases(slug):
         paths = re.findall(r'\]\((leadership/[^)#]+\.md)\)', sequence)
         return [
             ('Phase 1 — Operations and reviews', paths[:2]),
-            ('Phase 2 — Influence, mentorship and decisions', paths[2:]),
+            ('Phase 2 — Influence, mentorship and decisions', paths[2:5]),
+            ('Phase 3 — Staff assessment', paths[5:]),
         ]
     if slug == 'career':
         sequence = (ROOT/f'{slug}.md').read_text().split('## Guided Reading Sequence', 1)[1].split('**Finish:**', 1)[0]
@@ -106,7 +107,7 @@ def phases(slug):
     if slug == 'platform-engineering':
         sequence=(ROOT/f'{slug}.md').read_text().split('## Guided Reading Sequence',1)[1].split('**Next:**',1)[0]
         paths=re.findall(r'\]\((platform-engineering/[^)#]+\.md)\)',sequence)
-        return [('Phase 1 — Paved roads and shared UI',paths[:2]),('Phase 2 — Distribution and guardrails',paths[2:5]),('Phase 3 — Build feedback',paths[5:])]
+        return [('Phase 1 — Paved roads and shared UI',paths[:2]),('Phase 2 — Distribution and guardrails',paths[2:5]),('Phase 3 — Build feedback',paths[5:6]),('Phase 4 — Investment and engineering practice',paths[6:])]
     result = []
     for block in re.split(r'^### ', (ROOT/f'{slug}.md').read_text(), flags=re.M)[1:]:
         heading, _, body = block.partition('\n')
@@ -598,6 +599,7 @@ INTRO = {
 'memory-model':'Two threads can observe the same shared data differently unless the program establishes a visibility and ordering contract. Begin with ownership and happens-before relationships, then examine runtime memory costs.',
 'jvm-interop':'Your Kotlin API may be called from Java or exposed through JVM tooling. Inspect what callers actually see: signatures, nullability, properties, wildcards, defaults and binary compatibility.',
 'bytecode':'Readable Kotlin can hide allocations, generated methods and dispatch. Connect source constructs to JVM output before making a performance or compatibility claim.',
+'kotlin-2-5-update':'Plan a Kotlin 2.5 upgrade around changes to compiler diagnostics, destructuring, Native targets and Swift export.',
 'kotlin-2-4-update':'A compiler upgrade changes language and platform capabilities. Separate stable concepts from release-specific changes, and verify compatibility before changing a production build.',
 'kotlin':'Start with values and functions, then connect types, compiler transformations, asynchronous work and runtime behaviour. Follow the guided phases or open a chapter directly.',
 # Other trees are keyed by path, because chapter names repeat across trees.

@@ -60,6 +60,10 @@ Thermal statuses include:
 | `EMERGENCY` | Key components shutting down | Preserve state, stop |
 | `SHUTDOWN` | Need shutdown immediately | Persist minimal state |
 
+### Thermal headroom as a leading signal
+
+Android 11+ exposes [`PowerManager.getThermalHeadroom(forecastSeconds)`](https://developer.android.com/reference/android/os/PowerManager#getThermalHeadroom(int)), which estimates how close a device is to severe thermal throttling (1.0 represents severe headroom exhaustion). It can forecast a short interval, but unsupported hardware or overly frequent polling can return NaN; do not poll more than once per second. Combine available headroom with thermal status, sustained frame timing and workload-specific thresholds; apply hysteresis/debounce and fall back when unsupported. Avoid treating the reading as an exact temperature or universal hardware-independent limit.
+
 ## Graceful Degradation Matrix
 
 | Feature | Normal | Degraded |

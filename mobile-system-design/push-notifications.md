@@ -1,16 +1,16 @@
 # Push Notifications (FCM Client-Side)
 
-> A 45-60 minute mobile system-design walkthrough for the Android *client* side of push: FCM token lifecycle, data vs notification messages, MessagingStyle, channels, deep linking, and OEM kill resilience. The server-side delivery fan-out is covered in Phase 3 (`notification-system.md`).
+> A 45-60 minute mobile system-design walkthrough for the Android *client* side of push: FCM installation registration lifecycle, data vs notification messages, MessagingStyle, channels, deep linking, and OEM kill resilience. The server-side delivery fan-out is covered in Phase 3 (`notification-system.md`).
 
 ---
 
 ## 1. Gathering Requirements (~5 min)
 
 > **Interviewer:** "Design how the app receives and displays push notifications."
-> **Candidate:** "The client-side problems are: token registration with backend, data vs notification choice, lifecycle (foreground vs background vs killed), MessagingStyle, deep links, and the OEM-kill problem. I'll deep-dive the receive pipeline."
+> **Candidate:** "The client-side problems are: installation registration with backend, data vs notification choice, lifecycle (foreground vs background vs killed), MessagingStyle, deep links, and the OEM-kill problem. I'll deep-dive the receive pipeline."
 
 ### Functional Requirements
-- **Register FCM token** with backend on install / token rotation.
+- **Register a Firebase Installation ID (FID)** with the backend on registration or when the ID changes.
 - **Receive data messages** when the app is foreground, background, killed.
 - **Display rich notifications** (`MessagingStyle`, large image, actions).
 - **Tap to deep-link** to the right screen with the right state.
@@ -36,7 +36,7 @@
 
 | Question | Why it matters |
 |---|---|
-| FCM only or also vendor pushes (HMS for Huawei)? | Token model, sender abstraction |
+| FCM only or also vendor pushes (HMS for Huawei)? | Messaging target model, sender abstraction |
 | Notification content sensitivity? | Lock-screen visibility per channel |
 | Are notifications also visible in an in-app inbox? | Need a Room mirror |
 | Localization done server-side or client-side? | Payload size, dynamic strings |
@@ -65,7 +65,7 @@ flowchart TD
 FCM is a delivery hint, not the source of truth: route foreground behavior explicitly, hand durable work to WorkManager, and make notification taps enter through the same validated link path as any external URL.
 
 **Components:**
-- **`FcmTokenService`** — fetches and uploads FCM token to BFF; handles rotation.
+- **`FcmRegistrationRegistrar`** — records current FCM-registered FID in the backend and associates it with the current signed-in account.
 - **`AppFcmMessagingService`** — extends `FirebaseMessagingService`; receives data messages.
 - **`PushDispatcher`** — decides foreground vs background; chooses worker or direct notify.
 - **`NotificationFactory`** — builds `Notification` with style, actions, deep-link `PendingIntent`.
@@ -75,19 +75,23 @@ FCM is a delivery hint, not the source of truth: route foreground behavior expli
 
 ## 4. API Contract
 
-### FCM token registration
+### FCM installation registration
 
 ```http
 POST /v1/devices
 Authorization: Bearer …
-{ "fcmToken": "ey…", "platform": "android", "appVersion": "4.12.1",
+{ "targetType": "fid", "target": "<registered-fid>", "platform": "android", "appVersion": "4.12.1",
   "locale": "en-IN", "tz": "Asia/Kolkata" }
 
 200 OK
 { "deviceId": "d_42" }
 ```
 
-> Token uploaded on (a) first sign-in, (b) `onNewToken`, (c) every fresh launch (cheap idempotent confirm).
+As of December 2026, FCM recommends registered Firebase Installation IDs rather than separate registration tokens. Use `firebase-messaging` 25.1.0 or later (25.1.2+ recommended by Firebase) and enable `firebase_messaging_installation_id_enabled` in the Android manifest; with auto-initialization enabled registration happens automatically. When manual registration is needed, call `FirebaseMessaging.getInstance().register()`; it initiates registration, not a synchronous FID fetch. `FirebaseMessagingService.onRegistered(fid)` supplies the registered ID. Persist/reconcile the association at sign-in and refresh it idempotently on registration callbacks. One installation registers with one Firebase project; additional sender projects use project IAM authorization.
+
+During fleet migration, keep a target-type field and accept both deprecated tokens from older clients and FIDs from updated clients. The documented compatibility path accepts FIDs in the legacy `token` field temporarily, but new send code should use `fid` for FIDs and `token` for legacy tokens. Migrate registration and sending together, monitor both cohorts, then retire token paths.
+
+Once an app instance registers its FID with FCM, sends to that instance's previous legacy tokens fail with `UNREGISTERED` (HTTP `404`). When the instance reports its registered FID, delete any legacy tokens you can associate with that instance. Remove other invalid targets when sends return `UNREGISTERED`.
 
 ### Data message (server → FCM HTTP v1 → app)
 
@@ -95,10 +99,11 @@ Authorization: Bearer …
 POST https://fcm.googleapis.com/v1/projects/<project-id>/messages:send
 {
   "message": {
-    "token": "<fcm-token>",
+    "fid": "<registered-fid>",
     "android": { "priority": "high" },
     "data": {
       "type": "chat.message",
+      "recipientId": "u_42",
       "convId": "c_42",
       "serverId": "m_991",
       "sender": "Sam",
@@ -110,6 +115,8 @@ POST https://fcm.googleapis.com/v1/projects/<project-id>/messages:send
 ```
 
 > **We send `data` messages, not `notification` messages.** The client decides whether and how to show a notification (mute settings, in-app banner, etc.).
+
+For account-scoped pushes, the backend sets `recipientId` to the intended account. The service drops a missing or mismatched recipient before dispatching, including while signed out. See [Chat Messaging](chat-messaging.md#6-local-storage-room-as-single-source-of-truth) for the account cleanup flow.
 
 ### Categories → channels
 
@@ -141,7 +148,9 @@ POST https://fcm.googleapis.com/v1/projects/<project-id>/messages:send
 ```mermaid
 flowchart TD
     FCM["FCM message"] --> Service["AppFcmMessagingService"]
-    Service --> Dispatcher["PushDispatcher"]
+    Service --> Recipient{"Recipient matches active account?"}
+    Recipient -->|yes| Dispatcher["PushDispatcher"]
+    Recipient -->|no| Drop["Drop message"]
     Dispatcher --> Policy{"Delivery policy"}
     Policy -->|"foreground presentation"| InApp["In-app UI event"]
     Policy -->|"refresh required"| Work["WorkManager request"]
@@ -150,7 +159,7 @@ flowchart TD
     InApp --> Repo
 ```
 
-The dispatcher converts an untrusted transport payload into an application policy decision; repositories hold durable state, while presentation paths remain replaceable and testable.
+The service checks the recipient before forwarding the message. The dispatcher converts the payload into an application policy decision. Repositories hold durable state, while presentation paths remain replaceable and testable.
 
 Validated against: [Receive messages in an Android app](https://firebase.google.com/docs/cloud-messaging/android/receive) and [WorkManager](https://developer.android.com/topic/libraries/architecture/workmanager).
 
@@ -160,18 +169,23 @@ Validated against: [Receive messages in an Android app](https://firebase.google.
 @AndroidEntryPoint
 class AppFcmMessagingService : FirebaseMessagingService() {
     @Inject lateinit var dispatcher: PushDispatcher
+    @Inject lateinit var accountSession: AccountSession
 
     override fun onMessageReceived(message: RemoteMessage) {
-        dispatcher.handle(message.data)
+        val session = accountSession.current() ?: return
+        if (message.data["recipientId"] != session.accountId) return
+        accountSession.dispatchIfCurrent(session) {
+            dispatcher.handle(session, message.data)
+        }
     }
 
-    override fun onNewToken(token: String) {
-        FcmTokenRegistrar.uploadAsync(token)
+    override fun onRegistered(installationId: String) {
+        FcmRegistrationRegistrar.uploadAsync(installationId)
     }
 }
 
 interface PushDispatcher {
-    fun handle(data: Map<String, String>)
+    fun handle(session: SignedInSession, data: Map<String, String>)
 }
 ```
 
@@ -205,15 +219,7 @@ The inbox is for an in-app "Notifications" screen. The OS notification shade is 
 - Cannot do long work (decrypt + network fetch + image download in 10s on a cold start? Risky).
 - **Pattern:** offload to `WorkManager` immediately; service returns fast.
 
-```kotlin
-@AndroidEntryPoint
-class AppFcmMessagingService : FirebaseMessagingService() {
-    @Inject lateinit var dispatcher: PushDispatcher
-    override fun onMessageReceived(message: RemoteMessage) {
-        dispatcher.handle(message.data)
-    }
-}
-```
+The application's `AccountSession` exposes no active session once sign-out begins. Its `dispatchIfCurrent` guard serializes the short dispatch operation with account transitions and discards it if the captured `SignedInSession` has ended.
 
 ### Dispatcher
 
@@ -224,11 +230,11 @@ class DefaultPushDispatcher @Inject constructor(
     private val foreground: ForegroundObserver,
 ) : PushDispatcher {
 
-    override fun handle(data: Map<String, String>) {
+    override fun handle(session: SignedInSession, data: Map<String, String>) {
         val type = data["type"] ?: return
         val needsWork = type in setOf("chat.message", "order.update")    // needs fetch/decrypt
         if (foreground.isAppInForeground() && type == "chat.message") {
-            inAppBus.publish(data)   // in-app banner; no system notification
+            inAppBus.publish(session, data) // consumer checks the session again before display
             return
         }
         if (needsWork) {
@@ -247,6 +253,8 @@ class DefaultPushDispatcher @Inject constructor(
 
 ### Worker (heavy lifting)
 
+Recheck the recipient in deferred work. Capture the active session before fetching or decrypting, and use that session's credentials and storage. The application's `runIfCurrent` operation checks that the captured session is still current, including its sign-in instance, and serializes the local writes and notification with account transitions. Keep remote I/O outside that operation.
+
 ```kotlin
 @HiltWorker
 class DecryptAndNotifyWorker @AssistedInject constructor(
@@ -254,6 +262,7 @@ class DecryptAndNotifyWorker @AssistedInject constructor(
     private val chatRepo: ChatRepository,
     private val factory: NotificationFactory,
     private val inboxRepo: InboxRepository,
+    private val accountSession: AccountSession,
 ) : CoroutineWorker(ctx, params) {
 
     // Required for setExpedited() below Android 12, where expedited work runs as a foreground service.
@@ -263,12 +272,16 @@ class DecryptAndNotifyWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val data = inputData.getString("data")?.fromJson<Map<String, String>>()
             ?: return Result.failure()
-        val decrypted = chatRepo.decryptIncoming(data)
-        chatRepo.persist(decrypted)             // Room write → UI updates if foreground
-        inboxRepo.insert(decrypted.toInbox())
-        val notification = factory.buildChat(decrypted)
-        NotificationManagerCompat.from(applicationContext)
-            .notify(decrypted.notificationTag(), CHAT_NOTIF_ID, notification)
+        val session = accountSession.current() ?: return Result.success()
+        if (data["recipientId"] != session.accountId) return Result.success()
+        val decrypted = chatRepo.decryptIncoming(session, data)
+        accountSession.runIfCurrent(session) {
+            chatRepo.persist(session, decrypted)  // Room write → UI updates if foreground
+            inboxRepo.insert(session, decrypted.toInbox())
+            val notification = factory.buildChat(decrypted)
+            NotificationManagerCompat.from(applicationContext)
+                .notify(decrypted.notificationTag(), CHAT_NOTIF_ID, notification)
+        }
         return Result.success()
     }
 }
@@ -365,7 +378,7 @@ fun requestNotificationPermission() {
 | What breaks | Behavior |
 |---|---|
 | App killed by OEM | FCM still delivers (mostly); WorkManager picks up |
-| Token rotated | `onNewToken` re-uploads |
+| Installation registered / ID changes | `onRegistered` reconciles the server association |
 | Notification disabled by user | App still receives data; in-app inbox stays in sync |
 | User taps notification while app is killed | Cold-start with deep-link Intent; nav graph resolves |
 | Direct reply over flaky network | `Reply` worker queues; outbox covers send |
@@ -421,7 +434,7 @@ fun requestNotificationPermission() {
 ## 9. Major Concerns
 
 - **OEM kill.** Aggressive battery savers on Xiaomi/OPPO/Vivo kill the app and may not wake on FCM. Document; provide in-app "trust this app" guide; consider HMS push on Huawei.
-- **Token rotation.** `onNewToken` fires; re-upload immediately. Backend keeps multiple tokens per user (one per device).
+- **Installation registration changes.** Reconcile `onRegistered` callbacks and track multiple installation targets per user (one per app installation, not a permanent device identifier). Reject stale account bindings and remove invalid targets.
 - **Privacy.** `setVisibility(VISIBILITY_PRIVATE)` for sensitive content; provide a per-channel visibility override.
 - **Permission UX.** Don't request on first launch. Request when user has done something meaningful (subscribed, opted into chat).
 - **Channels are forever.** Once created, the user controls them. Don't proliferate channels you can't justify.
@@ -433,8 +446,10 @@ fun requestNotificationPermission() {
 
 ## 10. Follow-up Questions
 
-> **Q: User signs out — what happens to the FCM token?**
-> Call `FirebaseMessaging.deleteToken()`. Server-side, remove the device row. New sign-in fetches a fresh token (and a new server `deviceId`).
+> **Q: User signs out — what happens to the FCM installation registration?**
+> Mark the session as signing out, then request removal of its server-side account-to-installation binding. If removal fails, such as when offline, persist and retry it independently of the next account's credentials. Scope the removal to the original binding so a late retry cannot remove a newer one. When a new account registers the same FID with the backend, atomically replace the old binding. The recipient check covers pushes already in flight or sent before the backend reconciles the binding.
+>
+> If all pushes must stop, call `FirebaseMessaging.unregister()`. The FID is retained and auto-initialization re-registers it at the next launch unless disabled. Register again when push reception should resume.
 
 > **Q: Notification delivered while app is foreground — do we show a heads-up?**
 > No. Suppress system notification, render in-app banner instead. Avoids redundant noise.
@@ -446,9 +461,9 @@ fun requestNotificationPermission() {
 > Android Auto reads `MessagingStyle` notifications that carry a reply action (`SEMANTIC_ACTION_REPLY`, `setShowsUserInterface(false)`, one `RemoteInput`) and a mark-as-read action (`SEMANTIC_ACTION_MARK_AS_READ`), declared with `<uses name="notification" />` in `automotive_app_desc.xml`. `NotificationCompat.WearableExtender` for Wear. Reuse the same channel. Reply actions surface as voice on Wear.
 
 > **Q: How do you test push end-to-end?**
-> Firebase Console "Send test message" with a real device token. Integration test: fake `FirebaseMessagingService` shim that dispatches a `RemoteMessage` directly; assert notification was posted via `NotificationManagerCompat`.
+> Send an HTTP v1 test message with the current account's `recipientId` to a registered test FID (legacy-token cohorts still use the token path). In an integration test, pass the message through the service and assert that the matching recipient receives a notification. Repeat with a missing recipient, while signed out, and after switching accounts. Assert that none of those messages reach dispatch or post a notification.
 
-> **Q: User uninstalls — what about the token?**
+> **Q: User uninstalls — what about the messaging target?**
 > FCM eventually returns `UNREGISTERED` to the server, which then prunes the row. We don't get a callback.
 
 ---
@@ -465,8 +480,10 @@ fun requestNotificationPermission() {
 
 ## 12. Further Reading
 
+- [FCM migration from tokens to FIDs](https://firebase.google.com/docs/cloud-messaging/migrate/tokens-to-fids) — client opt-in, registration callbacks, dual-target transition and server sends.
+
 - [Android Developers — Notifications overview](https://developer.android.com/develop/ui/views/notifications) — official guide.
-- [Firebase Cloud Messaging — Android setup](https://firebase.google.com/docs/cloud-messaging/android/client) — service registration, token lifecycle.
+- [Firebase Cloud Messaging — Android setup](https://firebase.google.com/docs/cloud-messaging/android/client) — service registration and FID lifecycle.
 - [Android Developers — MessagingStyle + RemoteInput](https://developer.android.com/develop/ui/views/notifications/build-notification) — direct reply patterns.
 - [Don't kill my app](https://dontkillmyapp.com/) — OEM behavior catalog.
 - [Android Developers — POST_NOTIFICATIONS permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) — Android 13+ runtime permission.

@@ -87,7 +87,7 @@ plugins {
 
 dependencies {
     implementation("com.google.dagger:hilt-android:<current-version>")
-    ksp("com.google.dagger:hilt-android-compiler:<current-version>")
+    ksp("com.google.dagger:hilt-compiler:<current-version>")
 
     implementation("androidx.room:room-runtime:<current-version>")
     ksp("androidx.room:room-compiler:<current-version>")  // was: kapt(...)
@@ -396,13 +396,13 @@ KSP exposes the suspend modifier for processors. Retrofit itself uses runtime pr
 
 ## Migrating from KAPT — Step-by-Step
 
-For a typical Android project:
+For a typical Android project: Dagger 2.48 introduced KSP in alpha; support reached stable in Dagger 2.60 with KSP 2.3.9 or newer. Dagger 2.59 upgraded the Hilt Gradle plugin to require AGP 9. Use a mutually compatible Gradle/AGP/Kotlin/KSP and processor toolchain.
 
-1. **Update libraries** to KSP-capable versions:
+1. **Update libraries** to versions that support KSP2. [Room added KSP2 support in 2.7](https://developer.android.com/jetpack/androidx/releases/room#2.7.0), and Room 2.8 requires Android API 23 or higher.
    ```kotlin
    // libs.versions.toml
-   hilt = "2.50"        // 2.48+ supports KSP
-   room = "2.6.1"
+   hilt = "2.60.1"      // KSP stable from 2.60 with KSP 2.3.9+
+   room = "2.8.5"
    moshi = "1.15.0"
    ```
 
@@ -416,9 +416,9 @@ For a typical Android project:
 3. **Replace `kapt(...)` with `ksp(...)`** in module-level `build.gradle.kts`:
    ```kotlin
    // before
-   kapt("com.google.dagger:hilt-android-compiler:2.50")
+   kapt("com.google.dagger:hilt-compiler:2.60.1")
    // after
-   ksp("com.google.dagger:hilt-android-compiler:2.50")
+   ksp("com.google.dagger:hilt-compiler:2.60.1")
    ```
 
 4. **Apply the KSP plugin per module**:
@@ -542,3 +542,6 @@ Expected savings: 20–40% on cold builds in a large project. Sometimes more if 
 - [Primary documentation or owning implementation](https://github.com/square/retrofit/blob/trunk/retrofit/src/main/java/retrofit2/Retrofit.java)
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/ksp-incremental.html)
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/ksp-multi-round.html)
+- [Dagger KSP guide](https://dagger.dev/dev-guide/ksp.html)
+- [Dagger 2.59 release notes](https://github.com/google/dagger/releases/tag/dagger-2.59)
+- [Dagger 2.60 release notes](https://github.com/google/dagger/releases/tag/dagger-2.60)

@@ -4,6 +4,8 @@
 
 ---
 
+Version boundary: Room 3 (`androidx.room3`) is the stable successor to Room 2.x. The Room samples in this chapter use the existing Room 2.x API, including `androidx.room.testing`. The datastore-versus-relational decision holds for both lines; see [Room version and migration guidance](room.md#overview) before adopting the new driver-based API.
+
 ## TL;DR Decision Table
 
 | Data shape | Tool | Why |
@@ -282,20 +284,23 @@ No built-in encryption. Two paths:
 
 1. **SQLCipher** (open-source, AES-256 SQLite extension):
    ```kotlin
-   val factory = SupportFactory(SQLiteDatabase.getBytes("user-secret".toCharArray()))
+   // Room 2.x example: net.zetetic:sqlcipher-android
+   // import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+   System.loadLibrary("sqlcipher")
+   val factory = SupportOpenHelperFactory(passphrase) // securely supplied ByteArray
    Room.databaseBuilder(context, AppDatabase::class.java, "app.db")
        .openHelperFactory(factory)
        .build()
    ```
-   Encrypts the whole DB file. ~10% perf overhead. Suitable for PII / health / financial data.
+   Encrypts the database file. Use the maintained SQLCipher for Android artifact (not the end-of-life `android-database-sqlcipher` / `SupportFactory` API); choose a version supporting 16 KB page sizes. Manage keys separately, plan migration of existing plaintext data and measure overhead in the actual workload.
 
 2. **Field-level encryption** — encrypt sensitive columns yourself via Tink + AndroidKeyStore; store ciphertext.
 
 ### DataStore
 
-No built-in encryption either, but easier to layer:
+DataStore does not encrypt by default. Starting with stable DataStore 1.3.0, the optional `androidx.datastore:datastore-tink` artifact provides an `AeadSerializer` wrapper for typed DataStore serializers. Supply a Tink AEAD primitive and distinct associated data per file; use that wrapped serializer to create the DataStore. Existing plaintext files need a planned migration, and encryption still requires appropriate key storage and recovery.
 
-- For **Proto DataStore**, wrap the `Serializer` to encrypt/decrypt the bytes via Tink (`AndroidKeysetManager`).
+- Earlier versions require a custom authenticated-encryption serializer (for example, using Tink).
 - For **secrets** (tokens, keys), keep the storage decision separate from key custody. AndroidX Security Crypto deprecated `EncryptedSharedPreferences`; new code should use direct Android Keystore keys and store a versioned ciphertext envelope in an app-private store. See [Secure Storage on Android](../../security/secure-storage-on-android.md). Room vs DataStore does not decide this security boundary.
 
 ---
@@ -515,3 +520,6 @@ For Room: there's no automatic migrator from SharedPreferences. Read the prefs o
 - [Primary documentation or owning implementation](https://developer.android.com/training/data-storage/room/migrating-db-versions)
 - [Primary documentation or owning implementation](https://raw.githubusercontent.com/androidx/androidx/androidx-main/datastore/datastore-core/src/commonMain/kotlin/androidx/datastore/core/DataStoreImpl.kt)
 - [Primary documentation or owning implementation](https://raw.githubusercontent.com/androidx/androidx/androidx-main/datastore/datastore-core/src/jvmAndAndroidMain/kotlin/androidx/datastore/core/FileStorage.kt)
+- [DataStore 1.3 release notes and Tink integration](https://developer.android.com/jetpack/androidx/releases/datastore#1.3.0)
+- [SQLCipher for Android migration](https://www.zetetic.net/sqlcipher/sqlcipher-for-android-migration/)
+- [SQLCipher 16 KB page-size support](https://www.zetetic.net/blog/2025/06/26/sqlcipher-for-android-16kb-page-size-support/)

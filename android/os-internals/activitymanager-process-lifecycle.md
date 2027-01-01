@@ -146,6 +146,8 @@ Implication: never rely on "the app was only in recents" as proof that process s
 
 ---
 
+The [cached-apps freezer](https://source.android.com/docs/core/perf/cached-apps-freezer), supported since Android 11 and more broadly enforced in Android 14, can suspend execution of cached processes without destroying their memory. A frozen process cannot make progress until unfrozen; it may also be killed later. Do not rely on threads, timers or callbacks running while cached. Use the appropriate OS-managed scheduler for durable work and test resume, delayed events and process death separately.
+
 ## Testing Process Death
 
 Useful approaches:

@@ -6,7 +6,7 @@ This chapter separates three paths that are easy to conflate:
 
 1. the established Kotlin/Native Objective-C export consumed from Swift;
 2. SKIE-generated Swift wrappers layered onto that export; and
-3. Kotlin 2.4 Swift export, which is a separate Alpha integration path.
+3. Kotlin 2.5 Swift export, which is a separate Beta integration path.
 
 The right choice is a product and distribution decision. It is not simply “use the newest bridge.”
 
@@ -19,7 +19,7 @@ The right choice is a product and distribution decision. It is not simply “use
 | Objective-C export | The module must use the established Apple framework and XCFramework toolchain, or needs the smallest dependency surface | Swift receives only what Objective-C can represent |
 | Objective-C export + explicit wrappers | The public API is small and the iOS team wants to own a stable, hand-designed Swift facade | Wrapper lifecycle and parity are application responsibilities |
 | Objective-C export + SKIE | A framework consumer needs typed Flow, cancellable suspend calls, exhaustive sealed handling, or selected Swift conveniences at scale | Compiler-plugin compatibility and generated API changes must be governed |
-| Swift export | The app uses direct Xcode integration and can evaluate an Alpha feature behind a controlled boundary | It is incomplete, can change, and does not yet fit every distribution model or type shape |
+| Swift export | The app can evaluate Beta direct Xcode integration or generated Swift package integration behind a controlled boundary | It is incomplete, can change, and does not yet fit every distribution model or type shape |
 
 Do not choose per function. Pick an export strategy per shipped module, define its public-API rules, and compile a representative Swift consumer in CI.
 
@@ -174,11 +174,11 @@ Apply it only to modules that create Apple frameworks, and select a version comp
 
 ```kotlin
 plugins {
-    id("co.touchlab.skie") version "0.10.14"
+    id("co.touchlab.skie") version "0.10.17"
 }
 ```
 
-The version above matches the current official installation example. Do not copy it indefinitely: check the official installation, compatibility, migration, and changelog pages during each Kotlin upgrade.
+The [0.10.17 release](https://github.com/touchlab/SKIE/releases) supports Kotlin 2.5.0. Do not copy it indefinitely: check the official installation, compatibility, migration, and changelog pages during each Kotlin upgrade.
 
 ### What SKIE can improve
 
@@ -269,13 +269,13 @@ SKIE changes the generated Swift-facing API and participates in Kotlin compiler/
 
 ---
 
-## Swift Export in Kotlin 2.4
+## Swift Export in Kotlin 2.4 (Historical Baseline)
 
 Kotlin 2.4 promotes Swift export to **Alpha**. It exports Kotlin sources into Swift-facing modules with support for module names, packages, type aliases, improved primitive nullability, overloads, suspending functions, and `Flow` as `AsyncSequence`.
 
-Alpha means the behavior is incomplete and breaking changes are expected. The current official setup supports projects using direct Xcode integration; do not present it as a drop-in replacement for every CocoaPods, Swift Package, framework, or XCFramework delivery pipeline.
+In 2.4.0, Alpha behavior was incomplete and breaking changes were expected. At that release, the supported setup was direct Xcode integration; do not present it as a drop-in replacement for every CocoaPods, Swift Package, framework, or XCFramework delivery pipeline.
 
-### Gradle and Xcode integration
+### Gradle and Xcode integration in 2.4.0
 
 ```kotlin
 kotlin {
@@ -302,7 +302,7 @@ For direct integration, the Xcode run-script phase uses the generated embed task
 
 The compiler produces the Swift modules and native artifacts required by that integration. Keep the experiment isolated enough that an Alpha DSL or mapping change does not churn the entire iOS application.
 
-### Current mapping strengths
+### Mapping strengths introduced by 2.4
 
 | Kotlin declaration | Swift export result |
 |---|---|
@@ -336,17 +336,47 @@ Task {
 
 By default, exported suspend functions and `asAsyncSequence()` run Kotlin code in a coroutine context using `Dispatchers.Default`. If an operation requires another dispatcher, make that choice explicitly in Kotlin with `withContext` rather than relying on the Swift caller's actor.
 
-### Current limitations that affect architecture
+### Limitations in the 2.4.0 baseline
 
 - Swift export supports only final classes that directly inherit from `Any`.
 - generic type parameters are generally erased to their upper bounds, and generic declarations remain limited;
 - cross-language inheritance is not supported in the Kotlin 2.4.0 stable release;
 - types inheriting from `List`, `Set`, or `Map` have export limitations;
 - IDE migration automation is not available;
-- the integration is currently limited to direct Xcode integration;
+- the integration was limited to direct Xcode integration;
 - declarations requiring opt-in may require explicit module-level compiler opt-ins.
 
 Preview-release improvements are signals, not stable contracts. Re-check the stable Swift export documentation when a new Kotlin release lands instead of copying Early Access behavior into production guidance.
+
+---
+
+## Swift Export in Kotlin 2.5
+
+Kotlin 2.5.0 (December 2, 2026) promotes Swift export to **Beta** and introduces a new Gradle DSL. The [current Swift export requirements](https://kotlinlang.org/docs/native-swift-export.html) specify iOS and tvOS 18+, macOS 15+, and watchOS 11+ as **consumer deployment targets**, with Xcode 16 or later. Build on a supported Apple-silicon macOS host with compatible Xcode. Do not conflate these floors with Objective-C export's deployment targets.
+
+```kotlin
+import org.jetbrains.kotlin.gradle.swiftexport.ExperimentalSwiftExportDsl
+
+kotlin {
+    iosArm64()
+    iosSimulatorArm64()
+
+    export {
+        @OptIn(ExperimentalSwiftExportDsl::class)
+        swift {
+            moduleName = "Shared"
+            rootPackage = "com.example.shared"
+            xcodeIntegration {}
+        }
+    }
+}
+```
+
+The direct Xcode integration still invokes `./gradlew :shared:embedSwiftExportForXcode`. API dependencies belong to the export graph; override their module name and root package with `configure(...)` inside the integration block when necessary. For standalone SwiftPM distribution, select `swiftPackageIntegration {}` and use the generated Swift package in Xcode. In Kotlin 2.5.0, package generation is unavailable in a Kotlin project that imports Swift packages. The [Kotlin 2.5 release notes](https://kotlinlang.org/docs/whatsnew25.html#generating-swiftpm-packages-with-swift-export) list support as planned for 2.5.20.
+
+Replace the deprecated `swiftExport {}` block when migrating from the Kotlin 2.4 example. Keeping it alongside `export { swift {} }` causes a build error. For direct integration, set `ENABLE_USER_SCRIPT_SANDBOXING` to `NO` in Xcode. Swift export and Objective-C interop can coexist in one Gradle module. Link only one into each Xcode target to avoid embedding two Kotlin runtimes.
+
+Cross-language inheritance arrived in [Kotlin 2.4.20](https://kotlinlang.org/docs/whatsnew2420.html); current [mappings](https://kotlinlang.org/docs/native-swift-export-mappings.html) support open and abstract Kotlin classes as open Swift classes. Generics remain limited (type parameters are erased to upper bounds); collection-derived types, opt-ins and unsupported declaration shapes still need review. Beta is not Stable. Compile both the simulator and device consumers and snapshot their generated Swift API before committing to a distribution model.
 
 ---
 
@@ -354,7 +384,7 @@ Preview-release improvements are signals, not stable contracts. Re-check the sta
 
 ### Prefer a narrow facade
 
-Do not export every public declaration in a shared implementation module. Create a final facade whose API is reviewed by both Kotlin and Swift owners; Kotlin classes are final unless declared `open`, which also fits Swift export's current class restriction:
+Do not export every public declaration in a shared implementation module. Create a final facade whose API is reviewed by both Kotlin and Swift owners; Kotlin classes are final unless declared `open`. A final facade is a deliberate boundary design, not a current Swift export restriction:
 
 ```kotlin
 class CheckoutClient(
@@ -434,7 +464,7 @@ Class count alone cannot predict compilation time or binary size. Tool versions,
 
 ## Probing Questions
 
-1. **Export-path decision:** A shared SDK must ship as an XCFramework to three independent iOS apps. Why is Kotlin 2.4 Swift export not automatically the default, and what evidence would justify SKIE versus explicit Swift wrappers?
+1. **Export-path decision:** A shared SDK must ship as an XCFramework to three independent iOS apps. Why is Kotlin 2.5 Swift export not automatically the default, and what evidence would justify SKIE versus explicit Swift wrappers?
 2. **Cancellation:** A Swift `Task` awaiting a Kotlin suspend function is cancelled. Compare the plain Objective-C bridge, SKIE, and Swift export paths, and describe the test that proves the underlying Kotlin work stopped.
 3. **Flow lifecycle:** A SwiftUI screen collects `StateFlow`. Which objects own the task, collector, and UI state, and what must happen when the screen disappears?
 4. **Error contract:** What happens when an exported Kotlin function throws an expected exception, an undeclared exception, or `CancellationException`, and how should the boundary be designed?
@@ -443,8 +473,8 @@ Class count alone cannot predict compilation time or binary size. Tool versions,
 
 ## Answer Key
 
-1. Swift export is Alpha and currently limited to direct Xcode integration, so it does not replace an established multi-consumer XCFramework pipeline by default. Choose SKIE when its typed Flow, cancellation, sealed wrappers, or generated conveniences remove repeated boundary work and its compiler-plugin lifecycle is acceptable; choose explicit wrappers for a small, deliberately hand-owned facade. Prove the decision with a representative archive, Swift consumer, upgrade rehearsal, and measured build/artifact impact.
-2. Plain Objective-C async import does not itself wire Swift task cancellation to the Kotlin job. SKIE documents two-way cancellation; Swift export provides its native structured-concurrency path but remains Alpha. In every case, cancel a Swift task while Kotlin is blocked in an instrumented delay or request, then assert that the Kotlin job completes with cancellation and the underlying operation is aborted—not merely that the Swift task's flag changed.
+1. Swift export is Beta in Kotlin 2.5 and can produce a Swift package, but its type mappings, platform floors, packaging and compatibility constraints mean it does not automatically replace an established multi-consumer XCFramework pipeline. Choose SKIE when its typed Flow, cancellation, sealed wrappers, or generated conveniences remove repeated boundary work and its compiler-plugin lifecycle is acceptable; choose explicit wrappers for a small, deliberately hand-owned facade. Prove the decision with a representative archive, Swift consumer, upgrade rehearsal, and measured build/artifact impact.
+2. Plain Objective-C async import does not itself wire Swift task cancellation to the Kotlin job. SKIE documents two-way cancellation; Swift export provides its native structured-concurrency path but remains Beta. In every case, cancel a Swift task while Kotlin is blocked in an instrumented delay or request, then assert that the Kotlin job completes with cancellation and the underlying operation is aborted—not merely that the Swift task's flag changed.
 3. SwiftUI owns the `.task` lifetime, the bridge owns or starts the Kotlin collection job, a Swift observable model owns adapted UI state, and the Kotlin state holder owns the source `StateFlow`. When the view task ends, cancellation must reach the collector, captured references must be released, and no callback may mutate UI off `MainActor`. A manual bridge must cancel its explicit observation handle.
 4. With Objective-C export, declared `@Throws` exceptions become `NSError`/Swift errors; unexpected exceptions crossing the boundary terminate the process. A suspending export always has an error channel, but without `@Throws` only `CancellationException` is propagated. Translate internal failures into a small documented error model, list expected thrown types, keep cancellation distinct from business failure, and test the generated Swift behavior.
 5. The shape couples Swift to Kotlin `Pair`, nested collection conversion, integer-width mapping, boxing/nullability details, and difficult domain interpretation. It can also copy collections and lose type-system information the bridge cannot express. Replace it with a named immutable DTO such as `RuleResult(id, enabled)` inside a shallow collection.
@@ -456,6 +486,7 @@ Class count alone cannot predict compilation time or binary size. Tool versions,
 
 - [Kotlin interoperability with Swift/Objective-C](https://kotlinlang.org/docs/native-objc-interop.html)
 - [Kotlin Swift export setup, mappings, concurrency, and limitations](https://kotlinlang.org/docs/native-swift-export.html)
+- [Swift export migration guide](https://kotlinlang.org/docs/native-swift-export-migration-guide.html)
 - [Kotlin 2.4.0 release notes: Swift export Alpha](https://kotlinlang.org/docs/whatsnew24.html#swift-export-goes-alpha-with-improved-concurrency-support)
 - [Kotlin/Native integration with Swift/Objective-C ARC](https://kotlinlang.org/docs/native-arc-integration.html)
 - [SKIE overview and compatibility](https://skie.touchlab.co/intro)

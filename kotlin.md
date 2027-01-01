@@ -83,7 +83,8 @@ The sequence first makes values and APIs safe, then explains compiler transforma
 
 ### Phase 6 — Current release delta (read last and re-check regularly)
 
-1. [Kotlin 2.4 Update for Android and KMP](kotlin/version-updates/kotlin-2-4-update.md)
+1. [Kotlin 2.4 Update for Android and KMP](kotlin/version-updates/kotlin-2-4-update.md) (historical release digest)
+2. [Kotlin 2.5 Update for Android and KMP](kotlin/version-updates/kotlin-2-5-update.md)
 
 Release digests assume the stable mechanics above and are not substitutes for them.
 

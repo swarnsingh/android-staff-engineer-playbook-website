@@ -190,6 +190,8 @@ Encourage juniors to write up their learnings as blog posts. Review their drafts
 
 You can mentor people more senior than you, too. A Staff engineer can mentor an EM on technical understanding; a junior Staff can mentor a senior Staff on a specific specialty. This is often called *reverse mentoring*, where junior engineers share emerging tools (like new Compose patterns or AI tooling) with senior leadership, keeping the entire org's skill set sharp.
 
+For AI-assisted work, mentor the engineer to define the contract, independently inspect evidence and test failure paths rather than reward generated-code volume. Use the [AI-assisted engineering workflow](../platform-engineering/ai-assisted-engineering.md) and the [capstone rubrics](staff-engineering-capstones.md) to make the review expectations concrete.
+
 The motion is the same: ask better questions, share patterns, occasionally suggest. The difference is *humility* — you're not the more-senior person; you're peers with complementary skills.
 
 If you find yourself mentoring up, do it quietly. Don't make a show of it; the mentee may find it useful only if it doesn't feel like a status play.

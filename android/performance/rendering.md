@@ -138,6 +138,10 @@ Higher refresh rates (90/120Hz) cut the budget. A `RecyclerView` row Composable 
 
 ---
 
+### Adaptive refresh rate (ARR)
+
+[Android 15 introduced ARR](https://developer.android.com/about/versions/16/features#adaptive-refresh-rate) on supported displays: the effective refresh cadence can adapt to content frame rate along discrete VSync steps without always switching display modes. Android 16 adds capabilities including `hasArrSupport()` and `getSuggestedFrameRate(int)`. A high advertised peak is not a promise of the current cadence or the frame budget for the entire session. Profile per-device frame timing while scrolling, animating, or displaying static content, and let the rendering pipeline select an appropriate rate rather than forcing the peak. Retain fallbacks for displays without ARR.
+
 ## Measuring Rendering — Tools
 
 ### 1. Android Studio CPU Profiler

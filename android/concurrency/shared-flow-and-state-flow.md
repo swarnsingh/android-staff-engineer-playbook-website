@@ -527,9 +527,9 @@ fun messageStaysPendingUntilConsumed() = runTest {
 }
 ```
 
-## KMP and Kotlin 2.4 Note
+## KMP and Swift Export
 
-Kotlin 2.4 Swift export can export `kotlinx.coroutines` Flow APIs to Swift as `AsyncSequence` with type information preserved. That improves the KMP story for `StateFlow` and `SharedFlow`, but it does not change the semantics described above:
+[Swift export](../kotlin-multiplatform/tooling/swift-interop.md) is Beta in Kotlin 2.5 and exposes `kotlinx.coroutines` Flow APIs to Swift as typed `AsyncSequence` values. The underlying flow keeps its delivery semantics.
 
 - `StateFlow` is still current state.
 - `SharedFlow` is still broadcast with replay/buffer rules.
@@ -571,7 +571,7 @@ Treat Swift export as an interop surface, not as a semantic adapter that makes e
 7. How does `WhileSubscribed(5_000)` change behavior during rotation?
 8. Why is `replay = 1` dangerous for navigation events?
 9. When is a `Channel` more correct than a `SharedFlow`?
-10. What changes when a Flow is exported to Swift `AsyncSequence` in Kotlin 2.4, and what does not change?
+10. What changes when a Flow is exported to Swift as an `AsyncSequence`, and what does not change?
 
 ## Answer Key
 
@@ -593,7 +593,7 @@ Treat Swift export as an interop surface, not as a semantic adapter that makes e
    A new subscriber (like the UI after rotation) will instantly receive the cached navigation event again, causing the app to erroneously execute the navigation a second time.
 9. **When is a `Channel` more correct than a `SharedFlow`?**
    A `Channel` is a queue where each value is delivered to exactly one receiver (point-to-point). `SharedFlow` is a broadcast where every subscriber receives a copy of the value.
-10. **What changes when a Flow is exported to Swift `AsyncSequence` in Kotlin 2.4, and what does not change?**
+10. **What changes when a Flow is exported to Swift as an `AsyncSequence`, and what does not change?**
     It provides type-safe Swift collection via `AsyncSequence`, but the semantic contracts (replay, conflation, loss) remain identical, and the Swift side must still correctly manage cancellation lifecycle.
 
 ## Further Reading
@@ -603,6 +603,7 @@ Treat Swift export as an interop surface, not as a semantic adapter that makes e
 - [`../../kotlin/coroutines-and-flow/channels-and-select.md`](../../kotlin/coroutines-and-flow/channels-and-select.md) - Channels and point-to-point delivery.
 - [`../../kotlin/coroutines-and-flow/test-dispatchers-virtual-time.md`](../../kotlin/coroutines-and-flow/test-dispatchers-virtual-time.md) - Testing hot flows.
 - [Android Developers: StateFlow and SharedFlow](https://developer.android.com/kotlin/flow/stateflow-and-sharedflow)
+- [Kotlin Swift export](https://kotlinlang.org/docs/native-swift-export.html)
 - [Kotlin API: StateFlow](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-state-flow/)
 - [Kotlin API: SharedFlow](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-shared-flow/)
 - [Kotlin API: SharingStarted](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/-sharing-started/)

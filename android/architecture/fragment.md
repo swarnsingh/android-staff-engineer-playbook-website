@@ -17,7 +17,7 @@ Fragments enable the **Single Activity Architecture**. Instead of launching heav
 Fragments have a dark history in Android. For many years, they were considered the most hated API in the Android framework. 
 Why? Because their lifecycle was unimaginably complex (with 13+ callbacks), and their animations were incredibly buggy. There were also *two* competing Fragment APIs for years (`android.app.Fragment` vs `android.support.v4.app.Fragment`). 
 
-Today, the modern `androidx.fragment` library has solved almost all of these issues. However, with the rise of Jetpack Compose, the Fragment is slowly becoming obsolete. In a pure Compose app, you do not need Fragments at all; you just use `@Composable` functions. But for the millions of apps still using XML, Fragments remain the core architectural building block.
+Today, the modern `androidx.fragment` library has solved almost all of these issues. AndroidX Fragment is officially in [maintenance mode](https://developer.android.com/develop/ui/compose/first), with critical fixes rather than new features; that is not an announcement of removal. In a pure Compose app, you do not need Fragments at all; you just use `@Composable` functions. But for the millions of apps still using XML, Fragments remain the core architectural building block.
 
 ## First Principles
 

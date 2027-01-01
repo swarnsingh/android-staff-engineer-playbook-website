@@ -126,7 +126,9 @@ dependencies {
 | `on-demand` | App requests download at runtime |
 | `install-time` | At app install, included by default |
 | `conditional` | Install-time, but only on devices meeting criteria (min SDK, RAM, country) |
-| `instant` | Available for Instant Apps via Play Instant |
+
+Play Instant is historical, not a current delivery mode: from December 2025, Play stopped publishing and serving Instant Apps and its Instant APIs stopped working. The non-instant declaration `dist:instant="false"` above is valid historical markup, not an offer of Instant delivery; ordinary dynamic features remain supported. Use regular installed apps and deep links for onboarding.
+
 
 ```kotlin
 // Request on-demand install
@@ -368,6 +370,8 @@ This APK works on any device matching min-SDK. Never ship to Play — defeats th
 ---
 
 ## 12. Further Reading
+
+- [Google Play Instant retirement](https://developer.android.com/topic/google-play-instant) — December 2025 service end.
 
 - [bundletool CSV output implementation](https://github.com/google/bundletool/blob/master/src/main/java/com/android/tools/build/bundletool/model/utils/GetSizeCsvUtils.java).
 

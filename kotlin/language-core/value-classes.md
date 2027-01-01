@@ -1,6 +1,6 @@
 # Value Classes
 
-A value class wraps exactly one value in a new, distinct compile-time type that — in the best case — costs nothing at runtime:
+A stable inline value class wraps exactly one value in a new, distinct compile-time type that — in the best case — costs nothing at runtime:
 
 ```kotlin
 @JvmInline
@@ -23,7 +23,7 @@ The compiler inlines the underlying value where it can, so `fun load(id: UserId)
 | Runtime allocation | Usually none (see boxing) | None | Always an object |
 | Use case | Domain primitives, units, handles | Shortening ugly generic signatures | Multi-field aggregates |
 
-A type alias is documentation only — it provides zero type safety, and using it for domain identifiers gives a false sense of it. And the moment you need **two** fields, a value class is off the table: the single-property-in-primary-constructor rule is enforced by the compiler. `Money(amount, currency)` is a data class, full stop; as of Kotlin 2.x, Kotlin value classes still require exactly one underlying property.
+A type alias is documentation only — it provides zero type safety, and using it for domain identifiers gives a false sense of it. For the stable inline value-class model covered here, the compiler requires a single underlying property. Use a data class for a production multi-field `Money(amount, currency)` aggregate unless a different representation is justified. Kotlin 2.5 introduces **Experimental full value classes** (see the [release digest](../version-updates/kotlin-2-5-update.md)) with multiple properties and no identity; they generate equality/hash/string functions, not `componentN()` or `copy()`. Enable `-Xfull-value-classes` only in a controlled experiment, and do not assume allocation elision or a stable public binary contract.
 
 ## 2. Boxing: the Rule That Decides Whether You Got the Performance
 

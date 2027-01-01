@@ -6,6 +6,8 @@
 
 While junior engineers treat Room as a simple ORM (Object-Relational Mapping) tool, a Staff Engineer treats Room as the **Single Source of Truth** for an offline-first architecture. Mastering Room requires understanding its deeply integrated compiler checks, its native support for Kotlin Coroutines/Flow, and the performance implications of complex SQL Joins vs Multi-Map relations.
 
+**Version boundary (December 2026).** Room 3 reached stable on July 1, 2026 under the separate `androidx.room3` package and `androidx.room3:room3-*` artifacts. Room 2.x is the previous maintenance line, not the default feature-development line. The annotation/DAO/Flow concepts below apply to both, but the existing examples and `androidx.room` APIs describe Room 2.x. For Room 3 use Kotlin/KSP-generated Kotlin code, a `SQLiteDriver` (bundled or platform driver as supported), and the current Room 3 APIs rather than directly configuring `SupportSQLiteOpenHelper` (`room3-sqlite-wrapper` provides a compatibility wrapper for selected SupportSQLite APIs). Audit transaction APIs, database builder, migration tests and any direct SQLite/encryption adapter before changing imports or artifacts; validate real upgrades, not just fresh installs. See the [Room 3 release notes](https://developer.android.com/jetpack/androidx/releases/room3) and [migration direction](https://developer.android.com/blog/posts/modernizing-the-room).
+
 ## Why It Matters
 
 Before Room, Android developers used `SQLiteOpenHelper`. It required writing raw SQL queries as strings. If you misspelled a column name in a `SELECT` statement, it compiled perfectly, but crashed instantly at runtime in the user's hands.
@@ -255,6 +257,9 @@ When reviewing Room architecture, a Staff engineer focuses heavily on Migrations
     Room relies on SQLite, making it relational, rigid, and requiring explicit object-mapping, but it boasts massive community support, safety, and no native binary bloat. Realm (NoSQL) stores objects natively, making deep graph traversals incredibly fast with zero mapping overhead, but significantly increases APK size, has a steeper learning curve, and complicates schema migrations.
 
 ## Further Reading
+
+- [Room 3 release notes](https://developer.android.com/jetpack/androidx/releases/room3) — stable release, new namespace and compatibility boundaries.
+- [Modernizing Room](https://developer.android.com/blog/posts/modernizing-the-room) — Room 2 maintenance and Room 3 migration rationale.
 
 - [`flow.md`](../architecture/flow.md) — How the UI observes the database reactive streams.
 - [`paging.md`](paging.md) — How to handle Room queries that return 100,000+ rows without crashing the device.

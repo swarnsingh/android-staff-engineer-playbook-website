@@ -81,9 +81,13 @@ android {
 }
 ```
 
+Use Compose UI testing v2 rule factories (`androidx.compose.ui.test.junit4.v2`) when your Compose version supports them. The older v1 factories are deprecated. v2 uses `StandardTestDispatcher` by default for composition instead of the v1 `UnconfinedTestDispatcher`. Tests that assume immediate coroutine completion may now fail; wait for Compose idleness with `waitForIdle()` or `runOnIdle`, advance the test clock when testing time-dependent behavior, and synchronize external work separately.
+
 A basic Compose UI test:
 
 ```kotlin
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+
 @RunWith(AndroidJUnit4::class)
 class CartScreenTest {
 
@@ -210,6 +214,8 @@ dependencies {
 ```
 
 ```kotlin
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class CartScreenRobolectricTest {
@@ -370,6 +376,8 @@ mergeDescendants merges eligible descendant properties using each property's mer
 For dependency injection in UI tests:
 
 ```kotlin
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class CartScreenHiltTest {
@@ -418,19 +426,35 @@ object FakeCartRepositoryModule {
 
 ## ScreenshotTesting
 
-A newer Android-official screenshot testing alternative to Paparazzi:
+Android's official Compose screenshot testing is now integrated into AGP test suites. The standalone `com.android.compose.screenshot` plugin is no longer maintained. The successor is still experimental, with an alpha screenshot engine: use compatible Android Studio (Rabbit 1 Canary 4+), AGP 9.5.0-alpha03+, JDK 17+, and the screenshot engine 0.0.1-alpha16+ as documented, not as stable production guarantees.
+
+In the root `gradle.properties`:
+
+```properties
+android.experimental.enableScreenshotTest=true
+android.experimental.testSuiteSupport=true
+```
+
+In your Compose module (illustrative unflavored debug variant):
 
 ```kotlin
-plugins {
-    id("com.android.compose.screenshot") version "0.0.1-alpha15"
-}
-
 android {
-    experimentalProperties["android.experimental.enableScreenshotTest"] = true
+    testOptions {
+        screenshotTests.create("screenshotTest") {
+            engineVersion = "0.0.1-alpha16"
+            targetVariants.add("debug")
+            dependencies {
+                implementation(libs.androidx.compose.ui.tooling)
+                implementation("com.android.tools.screenshot:screenshot-validation-api:0.0.1-alpha16")
+            }
+        }
+    }
 }
 ```
 
 ```kotlin
+import com.android.tools.screenshot.PreviewTest
+
 @PreviewTest
 @Preview(showBackground = true)
 @Composable
@@ -441,14 +465,9 @@ fun CartItemPreview() {
 }
 ```
 
-Place `@PreviewTest`-annotated previews in the `screenshotTest` source set. The plugin renders them during `./gradlew :feature:cart:impl:validateDebugScreenshotTest` and compares the output with approved references.
+Place the annotated previews in `src/screenshotTest/kotlin/`. Use the generated suite tasks for the configured variant, for example `updateDebugScreenshotTestDefaultTestSuite` to generate reference images and `testDebugScreenshotTestDefaultTestSuite` to compare against them. Older projects using the standalone plugin had tasks such as `validateDebugScreenshotTest`; those names do not apply to AGP test suites.
 
-Trade-off vs Paparazzi:
-- Google-official; first-class IDE support.
-- Slower than Paparazzi.
-- Still experimental/alpha as of the official June 2026 documentation; APIs and required versions can change.
-
-Paparazzi remains a mature third-party option. Choose based on IDE integration, rendering fidelity, execution cost, KMP constraints, and the Android plugin's experimental status; do not base the decision on a predicted graduation date.
+Paparazzi remains a third-party alternative. Evaluate IDE integration, rendering fidelity, execution cost, KMP constraints and the current AGP suite’s experimental status; benchmark in your own project rather than assuming one tool is always faster.
 
 ---
 
@@ -581,6 +600,7 @@ For systematic accessibility audits:
 ```kotlin
 // androidTestImplementation("androidx.compose.ui:ui-test-junit4-accessibility:<compose-version>")
 // import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 @get:Rule val composeRule = createAndroidComposeRule<ComponentActivity>()
 
 @Before
@@ -592,6 +612,8 @@ Checks run on supported test actions and can be requested explicitly. They compl
 ---
 
 ## Multi-Device Testing — Firebase Test Lab
+
+For existing Test Lab pipelines, see the [migration guidance](../../release-engineering/ci-cd-for-mobile.md#7-ui-tests-on-firebase-test-lab).
 
 For instrumentation tests on a matrix of real devices:
 
@@ -636,6 +658,8 @@ One test, dozens of snapshots. Visual regression coverage for the entire design 
 ### Pattern 2: Screen-level UI test with Hilt
 
 ```kotlin
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+
 @HiltAndroidTest
 class CheckoutScreenTest {
     @get:Rule(order = 0) val hiltRule = HiltAndroidRule(this)
@@ -769,7 +793,7 @@ Catches RTL bugs early. Most apps test LTR, dark mode, and one RTL locale per co
 5. **`mergeDescendants` — what does it do? How does it interact with test queries?**
    It merges eligible descendant properties using merge policies; independently merging children can stay separate. Text can be found on the merged parent. Inspect the actual merged tree before using useUnmergedTree for a child-specific assertion.
 6. **Paparazzi vs Compose Screenshot Testing — what's the trade-off?**
-   Paparazzi is a mature, fast, third-party tool that uses Layoutlib. Compose Screenshot Testing is a newer, Google-official, IDE-integrated plugin but is slower and currently in alpha.
+   Paparazzi is a third-party Layoutlib-based tool. Android’s IDE-integrated Compose Screenshot Testing now uses experimental AGP test suites with an alpha engine; the standalone plugin is deprecated. Benchmark rendering fidelity and execution cost locally.
 7. **A new engineer writes a Compose UI test that fails on CI with 50% reliability. Walk through your debugging.**
    Disable animations. Check for async work not tied to Compose's idling mechanism. Use `waitUntil` instead of `Thread.sleep`. Check if coroutines are running on an un-tracked scope requiring an `IdlingResource`.
 8. **Multi-theme / multi-locale snapshot testing — how to set up?**
@@ -795,7 +819,8 @@ Catches RTL bugs early. Most apps test LTR, dark mode, and one RTL locale per co
 - [Compose UI testing official docs](https://developer.android.com/jetpack/compose/testing) — official.
 - [Robolectric](http://robolectric.org/) — official.
 - [Paparazzi](https://github.com/cashapp/paparazzi) — screenshot tests.
-- [Android Compose Screenshot Testing](https://developer.android.com/studio/preview/compose-screenshot-testing) — official alpha.
+- [Android Compose Screenshot Testing with test suites](https://developer.android.com/studio/preview/compose-screenshot-testing-with-testsuites) — experimental successor to the deprecated standalone plugin.
+- [Compose v2 test migration](https://developer.android.com/develop/ui/compose/testing/migrate-v2) — rule factories, coroutine scheduling and synchronization.
 - [Espresso (for legacy)](https://developer.android.com/training/testing/espresso) — official.
 - [Firebase Test Lab](https://firebase.google.com/docs/test-lab) — cross-device matrix.
 

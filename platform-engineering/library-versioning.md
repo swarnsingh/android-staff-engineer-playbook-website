@@ -144,7 +144,7 @@ When your Platform team publishes SDKs to a private Maven repo and other Android
 | **MINOR** (`x.Y.0`) | Backwards-compatible additions | New function, new overload that keeps the old signature, new module |
 | **MAJOR** (`X.0.0`) | Breaking change | Removed function, changed signature, changed default behavior |
 
-The rule: **if a consumer's code that used to compile, link and run on version `X.Y.Z` no longer compiles, fails to link (`NoSuchMethodError`) or breaks its documented contract on a later version, it's a MAJOR bump.** In Kotlin, adding a parameter with a default value keeps source compatibility but changes the JVM signature, so already-compiled callers break; keep the old signature as an overload (or use the experimental `@IntroducedAt`) to make it a MINOR change.
+The rule: **if a consumer's code that used to compile, link and run on version `X.Y.Z` no longer compiles, fails to link (`NoSuchMethodError`) or breaks its documented contract on a later version, it's a MAJOR bump.** In Kotlin, adding a parameter with a default value keeps source compatibility but changes the JVM signature, so already-compiled callers break; keep the old signature as an overload (or use `@IntroducedAt`, [Stable since Kotlin 2.5](https://kotlinlang.org/docs/whatsnew25.html), after verifying the generated compatibility overloads) to make it a MINOR change.
 
 ### Enforce with ABI validation
 

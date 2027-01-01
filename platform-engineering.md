@@ -25,5 +25,7 @@ Prerequisites: complete the core [Android](android.md) path and understand [Rele
 4. [SDK Distribution](platform-engineering/sdk-distribution.md)
 5. [Custom Lint Rules & Static Analysis](platform-engineering/custom-lint-and-static-analysis.md)
 6. [Build Graph Scaling](platform-engineering/build-graph-scaling.md)
+7. [Architecture Economics](platform-engineering/architecture-economics.md) — compare platform investments and measure realized value.
+8. [AI-Assisted Engineering](platform-engineering/ai-assisted-engineering.md) — govern tool-assisted change, independent evidence, and safe adoption.
 
 **Next:** continue to [Leadership](leadership.md) to scale adoption across organizational boundaries.

@@ -307,6 +307,10 @@ When `show` flips true → false, that group leaves the composition and its reme
 
 ---
 
+### Retaining composition-scoped objects
+
+Compose's [state-lifespan guidance](https://developer.android.com/develop/ui/compose/state-lifespans) also distinguishes `retain` from `remember` and `rememberSaveable`. The runtime-retain artifact and support for retaining values across UI configuration changes landed in Compose 1.10. A retained object can survive recreation across a configuration change without serialization; it is not persisted through process death and is retired when the retention scope no longer uses it. Retain only objects that do not hold an obsolete Activity, View or other short-lived reference; release resources when their owning scope ends. Keep restorable user data in saved state or durable storage as appropriate, and validate behavior with the Compose Runtime version in use.
+
 ## `derivedStateOf` — Compute Once Per Real Change
 
 ```kotlin

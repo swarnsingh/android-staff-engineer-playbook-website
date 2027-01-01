@@ -207,6 +207,10 @@ Sponsorship is where Staff engineers' influence becomes generational. The engine
 
 ## Further Reading
 
+- [AI-assisted engineering](../platform-engineering/ai-assisted-engineering.md) — lead responsible adoption, own acceptance criteria and evaluate independently verified outcomes.
+- [Architecture economics](../platform-engineering/architecture-economics.md) — compare credible investments and their cost, risk and benefits.
+- [Staff engineering capstones](../leadership/staff-engineering-capstones.md) — evidence-based practice, not automatic promotion credit.
+
 - [`scope-and-ambiguity.md`](scope-and-ambiguity.md) — what Staff scope feels like.
 - [`writing-rfcs.md`](writing-rfcs.md) — the leadership artifact.
 - [`senior-to-staff-progression.md`](senior-to-staff-progression.md) — the paradigm shift.

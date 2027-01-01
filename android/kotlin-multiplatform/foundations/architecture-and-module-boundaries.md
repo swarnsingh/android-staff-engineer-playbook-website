@@ -189,7 +189,7 @@ struct CheckoutScreen: View {
 
 // This example assumes SKIE is configured to expose StateFlow as AsyncSequence.
 // KMP-NativeCoroutines or a hand-written adapter are alternatives on the
-// default Objective-C export path; Kotlin Swift export is a separate Alpha path.
+// default Objective-C export path; Kotlin Swift export is a separate Beta path.
 @MainActor
 class CheckoutViewModelObserver: ObservableObject {
     let viewModel = ViewModelProviders.shared.getCheckoutViewModel()
@@ -490,7 +490,7 @@ KMP adoption changes iOS API design, debugging, build tooling, and ownership eve
 - [`../architecture/modularization-strategies.md`](../../architecture/modularization-strategies.md) — The Android modularization principles that directly apply to KMP modules.
 - [Set up ViewModel for KMP](https://developer.android.com/kotlin/multiplatform/viewmodel) — AndroidX dependencies, SwiftUI ownership, and current limitations.
 - [Kotlin Multiplatform API guidelines](https://kotlinlang.org/docs/api-guidelines-build-for-multiplatform.html) — Official boundary and API design guidance.
-- [Swift export](https://kotlinlang.org/docs/native-swift-export.html) — Alpha Swift-native export mappings and concurrency support.
+- [Swift export](https://kotlinlang.org/docs/native-swift-export.html) — Beta Swift-native export mappings and concurrency support.
 
 ### Official verification references
 

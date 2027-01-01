@@ -3,7 +3,8 @@
      decision cards and pushback checks are generated from the chapter by website/scripts/walkthrough.py.
      Hand-authored here: the step-through and the end recap.
      Verified 2026-10-30 against push-notifications.md at source b7bbcf3 (§3 token upload, §7 service lifecycle, PushDispatcher, DecryptAndNotifyWorker, MessagingStyle, deep-link PendingIntent, channels, Android 13 permission, §8 data vs notification)
-     and against the FCM receive guide, the notification guides and the PendingIntent mutability guidance. -->
+     and against the FCM receive guide, the notification guides and the PendingIntent mutability guidance.
+     Registration and account checks updated against source cb00e5db and the FCM token-to-FID migration guide. -->
 
 <!-- @after 7. Deep Dive: Receive Pipeline (15 min) :: animation -->
 ### Follow one chat message from FCM to a tap
@@ -36,15 +37,15 @@
     }
   },
   {
-    "label": "Return fast",
-    "caption": "The service has about 10 seconds before Android can stop it, so it does no slow work and only hands the data to PushDispatcher.",
+    "label": "Check the recipient",
+    "caption": "The service has only a few seconds to act. It drops the message if no account is active or the recipientId is missing or mismatched. A match lets it pass the data and current session to PushDispatcher.",
     "state": {
       "fcm": "done",
       "svc": "done",
       "disp": "active"
     },
     "text": {
-      "eventV": "no slow work in the service"
+      "eventV": "recipient matches active account"
     },
     "handoff": {
       "from": "svc",
@@ -74,7 +75,7 @@
   },
   {
     "label": "Decrypt and store",
-    "caption": "The worker decrypts the message and writes it to Room and the inbox. A screen showing the conversation updates from Room.",
+    "caption": "The worker checks the recipient again before decrypting with the active session. It writes to Room and the inbox only while that session is still current. A screen showing the conversation updates from Room.",
     "state": {
       "room": "done"
     },
@@ -91,7 +92,7 @@
   },
   {
     "label": "Show MessagingStyle",
-    "caption": "The worker builds a MessagingStyle notification on the Direct messages channel, with a Reply action, and posts it through NotificationManagerCompat.",
+    "caption": "Under the same session guard, the worker builds a MessagingStyle notification on the Direct messages channel, with a Reply action, and posts it through NotificationManagerCompat.",
     "state": {
       "worker": "done",
       "shade": "active"
@@ -120,15 +121,15 @@
       "eventV": "FLAG_IMMUTABLE · setPackage"
     }
   }
-]</script><figcaption>The service only dispatches, WorkManager does the slow work, Room stays the source of truth, and the notification is a view of stored data.</figcaption></figure>
+]</script><figcaption>The service checks the recipient, WorkManager does the slow work, and the session guard protects both the Room write and the notification.</figcaption></figure>
 
 <!-- @after 12. Further Reading :: recap -->
 ### Say these in the interview
 
-- **Prefer data messages** so the app decides what to show, and keep `onMessageReceived` short: it has about 10 seconds.
+- **Prefer data messages** so the app decides what to show, and keep `onMessageReceived` to a few seconds.
 - **Hand slow work to WorkManager**, expedited where allowed, and write Room first; the notification only reflects stored data.
 - **In the foreground, show in-app UI** instead of a system notification.
 - **Use one channel per category** so users can mute promotions without losing security alerts.
 - **Request `POST_NOTIFICATIONS` on Android 13 and later** from a meaningful user action, after any rationale.
 - **Secure the tap** with an immutable `PendingIntent`, `setPackage` and a validated deep-link route.
-- **Upload the FCM token** on sign-in, on every `onNewToken` and as a cheap confirmation on each launch.
+- **Bind the FCM-registered FID to the signed-in account** at sign-in and reconcile the binding when `onRegistered` fires. Remove the account binding on sign-out.

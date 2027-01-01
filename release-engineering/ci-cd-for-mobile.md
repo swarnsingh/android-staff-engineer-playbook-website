@@ -6,6 +6,8 @@
 
 ## 1. The Pipeline Shape
 
+For existing device-test pipelines, see the [Test Lab migration guidance](#7-ui-tests-on-firebase-test-lab).
+
 ```mermaid
 flowchart LR
     pr["PR opened"] --> prChecks["PR checks under 15 minutes<br/>Detekt and Android Lint<br/>Spotless or ktlint<br/>JVM unit tests and assembleDebug<br/>selected Firebase Test Lab tests<br/>secret scanning"]
@@ -33,23 +35,23 @@ jobs:
   static:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # for ktlint diff mode
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v6
         with:
+          cache-provider: basic
           cache-read-only: ${{ github.event_name == 'pull_request' }}
-          gradle-home-cache-cleanup: true
 
       - name: Secret scanning
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@v3
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -66,11 +68,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: static
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v3
+      - uses: gradle/actions/setup-gradle@v6
         with:
+          cache-provider: basic
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
       - name: Run JVM tests
@@ -78,7 +81,7 @@ jobs:
 
       - name: Upload reports
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: test-reports
           path: '**/build/reports/tests/'
@@ -87,16 +90,18 @@ jobs:
     runs-on: ubuntu-latest
     needs: static
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v3
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Assemble debug
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --build-cache
 
       - name: Save APKs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: debug-apks
           path: |
@@ -109,33 +114,36 @@ jobs:
     needs: assemble
     if: ${{ github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with: { name: debug-apks, path: build/ }
 
       - id: gcp
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           credentials_json: ${{ secrets.GCP_FTL_SA_JSON }}
 
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@v3
 
       - name: Run on Firebase Test Lab
         run: |
           gcloud firebase test android run \
             --type instrumentation \
-            --app build/app-debug.apk \
-            --test build/app-debug-androidTest.apk \
+            --app build/debug/app-debug.apk \
+            --test build/androidTest/debug/app-debug-androidTest.apk \
             --device model=oriole,version=33,locale=en,orientation=portrait \
             --device model=Pixel2,version=28,locale=en,orientation=portrait \
             --timeout 30m \
             --results-bucket gs://${{ secrets.FTL_RESULTS_BUCKET }}
 ```
 
+`runs.using` for JavaScript actions is independent of your project's Node version. Node 20 was removed from GitHub Actions runners on September 23, 2026; these example action majors use the supported Node 24 runtime. Verify action manifests, runner requirements and changed inputs when upgrading; do not count on older majors continuing to work. Run local checks first and use hosted runners only within your available no-cost allowance.
+
 Key choices:
 - `concurrency` cancels in-progress runs when a new push lands on the same PR — kills wasted CPU.
 - `cache-read-only` on PRs prevents poisoning the cache from forked PRs.
-- `setup-gradle@v3` handles Gradle config-cache, build-cache reads/writes, and dependency caching in one action.
+- `setup-gradle@v6` uses `cache-provider: basic` in these examples to persist downloaded dependencies and Gradle’s local build cache between runs at no cost in public and private repositories. The default proprietary Enhanced Caching is free for public repositories and offered as a free preview for private repositories. To persist configuration-cache data between runs, use Enhanced Caching, enable the configuration cache in Gradle and pass `cache-encryption-key` to the action. [Gradle setup cache documentation](https://github.com/gradle/actions/blob/v6/docs/setup-gradle.md).
+- The APK artifact preserves `debug/` and `androidTest/debug/` under its common root, `app/build/outputs/apk/`. Downloading the named artifact into `build/` preserves those subdirectories. [Upload artifact path rules](https://github.com/actions/upload-artifact/blob/v7/README.md#upload-using-a-wildcard-pattern).
 - `assemble` and `unit-tests` parallel after `static`; the gate is fast feedback first.
 
 ---
@@ -264,18 +272,20 @@ jobs:
       name: production
       url: https://play.google.com/console
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with: { distribution: temurin, java-version: 21 }
-      - uses: gradle/actions/setup-gradle@v3
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - id: gcp-auth
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
           service_account: ${{ secrets.GCP_RELEASE_SA }}
 
-      - uses: google-github-actions/setup-gcloud@v2
+      - uses: google-github-actions/setup-gcloud@v3
 
       - name: Materialize upload keystore from Secret Manager
         run: |
@@ -382,12 +392,12 @@ This artifact becomes the release manager's source of truth. It proves what was 
 
 ## 6. Triple-T Play Publisher Plugin
 
-The upstream setup currently uses 4.1.1. Pin a version tested with the project's AGP/Gradle matrix; the snippets are not an executed Android build. The upstream project describes itself as in maintenance mode.
+The [Gradle Plugin Portal](https://plugins.gradle.org/plugin/com.github.triplet.play/4.1.2) lists 4.1.2. Pin a version tested with the project's AGP/Gradle matrix; the snippets are not an executed Android build. The upstream project describes itself as in maintenance mode.
 
 ```kotlin
 // app/build.gradle.kts
 plugins {
-    id("com.github.triplet.play") version "4.1.1"
+    id("com.github.triplet.play") version "4.1.2"
 }
 
 play {
@@ -409,6 +419,8 @@ Tasks the plugin contributes:
 ---
 
 ## 7. UI Tests on Firebase Test Lab
+
+Firebase Test Lab is deprecated and shuts down on September 30, 2027. Migrate existing test pipelines to Developer Device Platform, currently in preview. Validate device coverage, quotas, cost and result collection before switching a release gate. [Firebase Test Lab migration guide](https://firebase.google.com/docs/test-lab/migrate).
 
 ```kotlin
 // gradle/libs.versions.toml
@@ -555,3 +567,12 @@ Run the configured benchmark variant on the controlled device fleet and retain i
 ---
 
 > **In short:** use CI orchestration, measured caching, a risk-based emulator/device matrix, automated Play publishing, scoped signing access, pinned release inputs, duplicate-run cancellation, and nightly performance gates. Keep the release decision encoded, reviewable, and backed by artifact evidence.
+- [GitHub Actions Node 20 retirement](https://github.blog/changelog/2026-09-23-node-20-is-no-longer-available-in-github-actions/)
+- [Checkout v7 action manifest](https://github.com/actions/checkout/blob/v7/action.yml)
+- [Setup Java v6 action manifest](https://github.com/actions/setup-java/blob/v6/action.yml)
+- [Gradle setup v6 action manifest](https://github.com/gradle/actions/blob/v6/setup-gradle/action.yml)
+- [Upload artifact v7 manifest](https://github.com/actions/upload-artifact/blob/v7/action.yml)
+- [Download artifact v8 manifest](https://github.com/actions/download-artifact/blob/v8/action.yml)
+- [Google auth v3 manifest](https://github.com/google-github-actions/auth/blob/v3/action.yml)
+- [Google setup-gcloud v3 manifest](https://github.com/google-github-actions/setup-gcloud/blob/v3/action.yml)
+- [Gitleaks action v3 manifest](https://github.com/gitleaks/gitleaks-action/blob/v3/action.yml)

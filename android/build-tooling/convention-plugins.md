@@ -154,7 +154,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
         }
 
         extensions.configure<LibraryExtension> {
-            compileSdk = 34
+            compileSdk = 37
             defaultConfig {
                 minSdk = 26
                 testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -314,11 +314,10 @@ class AndroidComposeConventionPlugin : Plugin<Project> {
         }
 
         extensions.configure<ComposeCompilerGradlePluginExtension> {
-            stabilityConfigurationFile.set(
+            stabilityConfigurationFiles.add(
                 rootProject.layout.projectDirectory.file("compose-stability.txt")
             )
-            // Enable strong skipping mode (Compose 1.7+ default)
-            // featureFlags.add(ComposeFeatureFlag.StrongSkipping)
+            // Strong skipping is enabled by default since Kotlin 2.0.20.
             
             // Enable Compose Compiler metrics in CI builds:
             if (System.getenv("ENABLE_COMPOSE_METRICS") == "true") {
@@ -344,7 +343,7 @@ class AndroidComposeConventionPlugin : Plugin<Project> {
 }
 ```
 
-Centralizes Compose compiler version, BOM, debug tooling, and a global `compose-stability.txt` for cross-module stability hints.
+Centralizes Compose compiler version, BOM, debug tooling, and a global `compose-stability.txt` for cross-module stability hints. The plural `stabilityConfigurationFiles` API replaces the deprecated singular property (an error in Kotlin 2.4 and removed from the 2.5.0 plugin extension). The Compose BOM aligns library versions; the selected artifacts determine the required SDK and AGP. For example, Compose 1.12 requires compile SDK 37 and AGP 9 or later.
 
 ---
 
@@ -377,6 +376,8 @@ Three deps; KSP-only; consistent across every module that needs DI.
 Convention plugins are full Kotlin code. Define custom tasks:
 
 ```kotlin
+import org.gradle.api.tasks.PathSensitivity
+
 class CodeQualityConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         // Existing tasks: lint, detekt, ktlint
@@ -385,16 +386,20 @@ class CodeQualityConventionPlugin : Plugin<Project> {
         }
 
         // A custom task that fails the build if any TODO comment is in main sources
+        val sourceFiles = target.fileTree("src/main/kotlin") {
+            include("**/*.kt")
+        }
+        val moduleDir = target.layout.projectDirectory.asFile
         tasks.register("checkNoTodos") {
             group = "verification"
             description = "Fails if any TODO comment exists in main sources."
-            
+            inputs.files(sourceFiles).withPathSensitivity(PathSensitivity.RELATIVE)
+
             doLast {
-                val todos = fileTree("src/main/kotlin")
-                    .matching { include("**/*.kt") }
+                val todos = sourceFiles
                     .flatMap { file ->
                         file.readLines().mapIndexedNotNull { i, line ->
-                            if ("TODO" in line) "${file.relativeTo(projectDir)}:${i + 1}: $line" else null
+                            if ("TODO" in line) "${file.relativeTo(moduleDir)}:${i + 1}: $line" else null
                         }
                     }
                 if (todos.isNotEmpty()) {
@@ -468,20 +473,24 @@ Combined with custom Lint rules (e.g., "no `Modifier.padding()` without `Dp` ann
 class GitHooksConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         if (target != target.rootProject) return
+        val source = target.layout.projectDirectory.file("config/hooks/pre-commit").asFile
+        // Resolve .git/hooks for worktrees/custom hooksPath in the real installer.
+        val destination = target.layout.projectDirectory.file(".git/hooks/pre-commit").asFile
         target.tasks.register("installGitHooks") {
             group = "setup"
             description = "Explicitly install the repository-managed pre-commit hook"
+            inputs.file(source)
             doLast {
-                // Resolve .git/hooks for worktrees/custom hooksPath in the real installer.
-                val destination = target.layout.projectDirectory.file(".git/hooks/pre-commit").asFile
                 require(destination.parentFile.isDirectory) { "Use the repository installer for worktrees" }
-                target.file("config/hooks/pre-commit").copyTo(destination, overwrite = true)
+                source.copyTo(destination, overwrite = true)
                 check(destination.setExecutable(true))
             }
         }
     }
 }
 ```
+
+Resolve file locations and declare task inputs during configuration; task actions must not access a Gradle `Project` when using the configuration cache. Capture supported values such as file collections and locations (or use typed task properties), not the project itself. Test custom tasks with `--configuration-cache` twice to ensure they can both store and reuse their task graph.
 
 Run installGitHooks explicitly during documented local setup, after reviewing the managed hook. Project plugins run after projectsLoaded; do not execute task actions manually or claim a late listener runs automatically. CI remains the enforcement boundary.
 
@@ -669,7 +678,7 @@ class BuildCacheConventionPlugin : Plugin<Settings> {
 8. What's the trade-off between "one big convention plugin" and "many small composable plugins"?
 9. Migrating from `buildSrc` to `build-logic` composite build — walk through the migration.
 10. A convention plugin works locally but fails on CI. Common causes?
-11. How would you test that a convention plugin correctly configures `compileSdk = 34`?
+11. How would you test that a convention plugin correctly configures `compileSdk = 37`?
 12. Pre-commit hooks installed via convention plugin — when's this useful, when's it overkill?
 
 ## Answer Key
@@ -711,8 +720,8 @@ class BuildCacheConventionPlugin : Plugin<Settings> {
    Rename the `buildSrc` directory to `build-logic`. In `settings.gradle.kts` of the root project, add `pluginManagement { includeBuild("build-logic") }`. In `build-logic/settings.gradle.kts`, configure the repositories and version catalog. Update plugin IDs and verify that modules now resolve the plugins from the composite build.
 10. **A convention plugin works locally but fails on CI. Common causes?**
    Common causes include environment variable differences (e.g., relying on local `ANDROID_HOME` or custom env vars not present in CI), file path issues (case sensitivity on Linux CI vs macOS locally), or ignoring the remote build cache configurations that are specifically applied in CI.
-11. **How would you test that a convention plugin correctly configures `compileSdk = 34`?**
-   Use `ProjectBuilder` in a unit test: create a mock project, apply the convention plugin, retrieve the `LibraryExtension`, and assert `assertEquals(34, extension.compileSdk)`.
+11. **How would you test that a convention plugin correctly configures `compileSdk = 37`?**
+   Use `ProjectBuilder` in a unit test: create a mock project, apply the convention plugin, retrieve the `LibraryExtension`, and assert `assertEquals(37, extension.compileSdk)`.
 12. **Pre-commit hooks installed via convention plugin — when's this useful, when's it overkill?**
     A documented opt-in setup task can install a reviewed local hook. It does not run automatically in every clone, and local hooks do not replace CI. Keep lifecycle registration in the correct phase and let Gradle execute task actions.
 
@@ -740,3 +749,8 @@ class BuildCacheConventionPlugin : Plugin<Settings> {
 - [Primary documentation or owning implementation](https://docs.gradle.org/current/userguide/build_cache.html)
 - [Primary documentation or owning implementation](https://docs.gradle.org/current/userguide/build_lifecycle.html)
 - [Primary documentation or owning implementation](https://docs.gradle.org/current/userguide/task_configuration_avoidance.html)
+- [Compose setup: compiler and dependency requirements](https://developer.android.com/develop/ui/compose/setup-compose-dependencies-and-compiler)
+- [Strong skipping](https://developer.android.com/develop/ui/compose/performance/stability/strongskipping)
+- [Kotlin 2.4 compatibility guide](https://kotlinlang.org/docs/compatibility-guide-24.html)
+- [Configuration cache requirements: avoid Project at execution time](https://docs.gradle.org/current/userguide/configuration_cache_requirements.html#config_cache:requirements:use_project_during_execution)
+- [Kotlin 2.5.0 Compose compiler plugin extension](https://github.com/JetBrains/kotlin/blob/v2.5.0/libraries/tools/kotlin-compose-compiler/src/common/kotlin/org/jetbrains/kotlin/compose/compiler/gradle/ComposeCompilerGradlePluginExtension.kt)

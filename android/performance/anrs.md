@@ -68,6 +68,10 @@ For input dispatch, InputReader and InputDispatcher in system_server deliver eve
 5.  If your Main Thread `Looper` processes the event and replies before the timer hits 0, the timer is cancelled.
 6. Main can miss the deadline through a CPU loop, blocking I/O or a contended JVM monitor/Lock. kotlinx.coroutines Mutex suspends a waiter without blocking its thread; a separate dependency can still prevent UI progress.
 
+### JobScheduler callback timeouts
+
+For apps targeting Android 14 (API 34) or higher, taking too long to return from `JobService.onStartJob()` or `onStopJob()` can trigger an explicit ANR; earlier behavior could silently stop the job. These callbacks run on the main thread, so start/cancel the bounded background operation promptly rather than performing synchronous database, network or binder waits there. Check the ANR cluster and callback stack, not just Activity/input traces. See [Android 14 behavior changes](https://developer.android.com/about/versions/14/behavior-changes-14).
+
 ### Forensic Traces
 
 If you look at an ANR trace on Google Play Console, you will see something like this:

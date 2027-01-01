@@ -33,7 +33,7 @@ jobs:
       issues: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
 
       - name: Determine next version
@@ -51,7 +51,7 @@ jobs:
           git push origin "${{ steps.ver.outputs.branch }}"
 
       - name: Open release tracking issue
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             github.rest.issues.create({
@@ -143,7 +143,7 @@ jobs:
   enforce-cherry-pick:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }
 
       - name: Require label
@@ -397,3 +397,5 @@ Conventional commit messages (`feat:`, `fix:`, `chore:`) let you generate cleane
 ---
 
 > **In short:** weekly train cuts a release branch; cherry-picks only; CODEOWNERS for the pipeline; rotating roles; documented stop-the-line gates; freeze calendar in CI. Boring is good. Surprises cost users.
+- [Checkout v7 action manifest](https://github.com/actions/checkout/blob/v7/action.yml)
+- [GitHub script v9 action manifest](https://github.com/actions/github-script/blob/v9/action.yml)

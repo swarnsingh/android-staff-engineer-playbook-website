@@ -2,7 +2,7 @@
 
 An iOS consumer should receive a predictable Apple artifact, a reviewed Swift-facing API, and a release process that can reproduce exactly what was tested. Kotlin compilation is only one step; target slices, linkage, exported modules, package metadata, checksums, resources, licenses, and symbols all belong to the distribution contract.
 
-This chapter covers the established Kotlin/Native Objective-C framework path. Kotlin 2.4 Swift export is a separate Alpha path currently tied to direct Xcode integration; evaluate it with the constraints in [`swift-interop.md`](swift-interop.md) rather than assuming the packaging guidance here applies unchanged.
+This chapter covers the established Kotlin/Native Objective-C framework path. Kotlin 2.5 Swift export is a separate Beta path with direct Xcode and Swift package generation; evaluate it with the constraints in [`swift-interop.md`](swift-interop.md) rather than assuming the packaging guidance here applies unchanged.
 
 ---
 

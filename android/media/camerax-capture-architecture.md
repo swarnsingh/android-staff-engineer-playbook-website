@@ -15,6 +15,10 @@ When CameraX lacks a specific advanced setting, you can use `Camera2Interop` to 
 
 Obtain a `ProcessCameraProvider`, select a camera, and bind a compatible group of use cases to a `LifecycleOwner`. Binding makes camera ownership explicit: CameraX opens and closes resources with the lifecycle. Unbind before replacing a use-case graph, and treat binding failure as a supported outcome because not every device supports every resolution, format, frame rate, and simultaneous-use combination.
 
+### Compose preview integration
+
+Compose apps can render the CameraX Preview use case with [`androidx.camera.compose.CameraXViewfinder`](https://developer.android.com/reference/kotlin/androidx/camera/compose/package-summary), feeding the `SurfaceRequest` from the camera's surface provider into the viewfinder. Keep use-case ownership and binding with the lifecycle, handle new/cancelled requests as the surface changes, and map touch/focus coordinates through the viewfinder's transforms. The Compose viewfinder replaces the preview surface integration, not CameraX capture or analysis; validate rotation, resize and surface lifetime on actual devices.
+
 ## Analysis Pipeline
 
 Image analysis must have a bounded latency budget. With `STRATEGY_KEEP_ONLY_LATEST`, CameraX can drop intermediate frames while the analyzer is busy, which is normally correct for real-time UI. Blocking mode preserves frames by applying backpressure to the camera pipeline and can stall preview if the analyzer is slow.

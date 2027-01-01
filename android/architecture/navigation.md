@@ -4,7 +4,7 @@
 
 Navigation is the connective tissue of an Android application. It dictates how users move between different screens, how data is passed between those screens, and how the "Back" button behaves. 
 
-Historically, Navigation in Android was handled purely by launching `Intents` between massive `Activities`. Today, with the dominance of the Single Activity Architecture, Navigation is handled entirely by the **Jetpack Navigation Component**, whether you are using XML Fragments or Jetpack Compose.
+Historically, Navigation in Android was handled purely by launching `Intents` between massive `Activities`. Today, single-activity apps commonly use Jetpack Navigation: Navigation 2 for Fragment/XML and existing graph-based Compose apps, and [Navigation 3](../compose/compose-navigation.md) (the official architecture recommendation for new Compose apps) for an explicit app-owned back stack. The graph-based examples below intentionally explain Navigation 2, not Nav 3.
 
 ## Why It Matters
 
@@ -81,7 +81,7 @@ graph TD
 
 Historically, Jetpack Compose navigation relied on passing ugly URL-like strings: `navController.navigate("profile/42")`. 
 
-In modern Android (Navigation 2.8+), we use purely Type-Safe Kotlin Serialization objects.
+In Navigation 2.8+, we use purely Type-Safe Kotlin Serialization objects.
 
 ```kotlin
 // 1. Define the Graph as strongly-typed Kotlin classes/objects
@@ -118,13 +118,19 @@ fun AppNavigation(navController: NavHostController) {
 
 **Compose Navigation vs 3rd Party Routers (Voyager / Decompose)**
 
-**Jetpack Compose Navigation:**
+**Navigation Compose 2.x:**
 - **Pros:** First-party support. Deep integration with `ViewModel` and `SavedStateHandle`. Built-in Deep Linking.
-- **Cons:** It treats navigation like web URLs (Strings) under the hood, which can feel unidiomatic in Kotlin. Extracting arguments in nested graphs can be convoluted. 
+- **Cons:** Graph and controller ownership can make custom stack manipulation or adaptive layouts less direct, even with typed routes.
+
+**Navigation 3:**
+- **Pros:** App-owned serializable back stack, explicit state and scene strategies for adaptive UI, typed keys and deep-link matching APIs.
+- **Cons:** The application owns stack construction, state restoration policy and auth gating. Evaluate migration and library integration costs instead of replacing a working Nav 2 graph solely for currency.
 
 **3rd Party (e.g. Voyager):**
 - **Pros:** Treats navigation purely as a stack of Kotlin Data Classes. Incredibly clean API. Often supports Kotlin Multiplatform (KMP) out of the box better than Jetpack.
 - **Cons:** You step outside the Google ecosystem. If Google releases a new OS-level feature for Backstack prediction (like Android 14's Predictive Back), you have to wait for the 3rd party maintainers to support it.
+
+**Predictive back:** On Android 16+ for apps targeting API 36+, system predictive back animations are enabled by default, and traditional `onBackPressed`/`KEYCODE_BACK` interception is not delivered. Use supported back callbacks (`OnBackPressedDispatcher`, Compose navigation/back APIs or `OnBackInvokedCallback` as appropriate), and exercise both cancelled and completed gestures. A manifest opt-out is a temporary migration measure, not the long-term route.
 
 ## Failure Modes
 
@@ -140,7 +146,7 @@ When reviewing Navigation architecture, a Staff engineer looks for decoupling:
 
 1.  **Is the UI completely ignorant of the NavController?** A `@Composable` function representing a screen should *never* take a `NavController` as a parameter. It makes the screen impossible to preview and impossible to unit test. The screen should take simple lambda callbacks: `onItemClicked: (String) -> Unit`. The parent `NavHost` should supply the lambda and actually call `navController.navigate()`.
 2.  **Are we using SafeArgs / TypeSafe routing?** I will reject any PR that uses hardcoded strings like `navController.navigate("details_screen?id=$id")`. This is brittle and breaks silently during refactoring.
-3.  **How are Deep Links handled?** I verify that deep links are explicitly defined in the `NavGraph` and that we have a testing strategy to ensure that clicking a Push Notification routes the user to the exact nested destination, securely parsing the arguments.
+3.  **How are Deep Links handled?** I verify that Nav 2 links are defined in the `NavGraph` (or that Nav 3 matchers map intents to the intended keys) and that we have a testing strategy to ensure that clicking a Push Notification routes the user to the exact nested destination, securely parsing the arguments.
 
 ## Common Misconceptions
 
@@ -174,6 +180,9 @@ When reviewing Navigation architecture, a Staff engineer looks for decoupling:
 10. `NavController` participates in its host's saved-state restoration and stores the destination back stack plus small destination state. After process death the recreated host restores it; large screen data must still be reconstructed from IDs through the data layer.
 
 ## Further Reading
+
+- [Android architecture recommendations](https://developer.android.com/topic/architecture/recommendations) — Navigation 3 recommended for Compose.
+- [Android 16 target changes](https://developer.android.com/about/versions/16/behavior-changes-16) — predictive back migration.
 
 - [`viewmodel.md`](viewmodel.md) — How ViewModels are scoped to `NavBackStackEntries`.
 - [`savedstatehandle.md`](savedstatehandle.md) — How Navigation arguments are automatically injected into ViewModels.

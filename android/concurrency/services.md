@@ -153,7 +153,7 @@ This is the most common architectural debate in Android background execution.
     - The work is deferrable (can happen an hour from now).
     - The work requires constraints (e.g., "Only run when connected to unmetered Wi-Fi and charging").
     - The work is a massive, multi-step data sync.
-    - *Note:* `WorkManager` can actually delegate to a Foreground Service under the hood using Expedited Jobs, making it the preferred API for almost everything except media playback and live navigation.
+    - *Note:* Expedited WorkManager requests can use a foreground service as a compatibility fallback before Android 12. On Android 12+, expedited work uses the platform's expedited jobs instead. Separately, long-running workers can explicitly request foreground execution, subject to service-type and job limits.
 
 ## Failure Modes
 
@@ -205,7 +205,7 @@ When reviewing background execution logic, a Staff engineer focuses strictly on 
 5. **What is the architectural purpose of returning `START_STICKY` versus `START_NOT_STICKY` from `onStartCommand()`?**
    `START_STICKY` tells the OS to restart the service automatically if it was killed for memory, but without redelivering the original intent. `START_NOT_STICKY` tells the OS not to restart it, which is safer if you can't guarantee a clean state restoration.
 6. **How does the Android OS distinguish between a Background Service it can kill immediately and a Foreground Service it should keep alive?**
-   A Foreground Service must call `startForeground()` and provide an ongoing, un-dismissible Notification that proves to the user the app is doing active work.
+   A foreground service must promote itself with `startForeground()` and supply the required notification. On Android 14+, most ongoing notifications are individually dismissible on an unlocked device, except for locked-device or clear-all dismissal and specified CallStyle, media, DPC/enterprise and default Search Selector notifications. Dismissing the notification does not itself stop the service.
 7. **In modern Android development, what is the primary alternative to using a Service for deferrable, long-running tasks like database synchronization?**
    `WorkManager` is the modern standard. It handles OS constraints, Doze mode, and process restarts automatically without risking illegal foreground service exceptions.
 8. **Explain the memory implications of defining a Service to run in an entirely separate process via the `android:process` manifest attribute.**
@@ -226,3 +226,5 @@ When reviewing background execution logic, a Staff engineer focuses strictly on 
 - [Primary documentation or owning implementation](https://developer.android.com/about/versions/14/changes/fgs-types-required)
 - [Primary documentation or owning implementation](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)
 - [Primary documentation or owning implementation](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.flow/flow.html)
+- [WorkManager expedited requests](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work#expedited)
+- [Android 14 notification dismissibility](https://developer.android.com/about/versions/14/behavior-changes-all)

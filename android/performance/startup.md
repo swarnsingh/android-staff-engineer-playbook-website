@@ -406,6 +406,10 @@ Reproducible measurements in CI.
 
 Use the documented Vitals TTID definitions and inspect the actual device/version cohort. A team may set stricter product budgets and alert policies, but 5% is not a universal platform alert contract.
 
+### Field startup diagnostics (Android 15+)
+
+`ApplicationStartInfo` (API 35) exposes platform-reported startup reason, state and timing information. Query historical process starts through `ActivityManager.getHistoricalProcessStartReasons()` and use its `addApplicationStartInfoCompletionListener` when completion is needed; do not assume a completed first-frame sample exists at `Application.onCreate`. This captures process startup categories including non-launcher work, unlike an Activity-only timer. Interpret the reported timestamps and state using the [API contract](https://developer.android.com/reference/kotlin/android/app/ApplicationStartInfo), distinguish background/service starts from user-visible latency, and continue measuring TTID/TTFD with Macrobenchmark and Play Vitals.
+
 ### Release gates and alerting
 
 Startup regressions usually should not page the on-call engineer, but they should stop rollout progression.

@@ -219,6 +219,9 @@ This trades scheduling friction for cadence. The team gets used to the rhythm; R
 
 ## Further Reading
 
+- [Staff engineering capstones](staff-engineering-capstones.md) — apply the review process to a concrete RFC and evidence record.
+- [AI-assisted engineering](../platform-engineering/ai-assisted-engineering.md) — independently verify proposed changes and review their risk boundaries.
+
 - [`escalation-and-decision-making.md`](escalation-and-decision-making.md) — DACI roles in the review.
 - [`influence-without-authority.md`](influence-without-authority.md) — pre-review relationship building.
 - [`technical-mentorship.md`](technical-mentorship.md) — letting a junior facilitate as practice.

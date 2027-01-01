@@ -129,6 +129,10 @@ Broad file access is a policy and privacy risk. If you need it, the product shou
 
 ---
 
+## Contact Picker (Android 17+)
+
+The [Android 17 Contact Picker](https://developer.android.com/about/versions/17/features/contact-picker) supplies scoped, user-selected contact data without requesting broad `READ_CONTACTS` permission. Launch `ContactsPickerSessionContract.ACTION_PICK_CONTACTS` with the MIME types required (for example phone or email) in `EXTRA_PICK_CONTACTS_REQUESTED_DATA_FIELDS`, then read the selected data via the returned URI. Handle cancellation, missing data, duplicates and older devices. Use the least data needed for the action instead of copying the entire address book; if the product genuinely needs broader access, assess the platform permission and Play policy independently.
+
 ## Custom Permissions
 
 For cross-app APIs:

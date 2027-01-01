@@ -177,7 +177,7 @@ public fun fetchUser(id: String): User =
 public fun fetchUser(id: String, forceRefresh: Boolean): User = TODO()
 ```
 
-Current Kotlin also provides experimental version overloading through `@IntroducedAt` for newly introduced optional parameters. Adopt it only after verifying target/toolchain support and generated JVM/Native/Swift APIs. For this exact JVM change, putting `@JvmOverloads` on the replacement generates a one-argument JVM overload with the old descriptor, so previously compiled Kotlin/JVM callers can still link. That mechanism is JVM-specific and does not preserve equivalent Native/Swift APIs or every change to Kotlin default-argument stubs; manual overloads remain the most explicit cross-target contract.
+Current Kotlin also provides version overloading through `@IntroducedAt` ([Stable in Kotlin 2.5](https://kotlinlang.org/docs/whatsnew25.html)) for newly introduced optional parameters. Adopt it only after verifying target/toolchain support and generated JVM/Native/Swift APIs. For this exact JVM change, putting `@JvmOverloads` on the replacement generates a one-argument JVM overload with the old descriptor, so previously compiled Kotlin/JVM callers can still link. That mechanism is JVM-specific and does not preserve equivalent Native/Swift APIs or every change to Kotlin default-argument stubs; manual overloads remain the most explicit cross-target contract.
 
 ### Changing a return type
 
@@ -211,7 +211,7 @@ Adding `AnnotationTarget.PROPERTY` to an annotation that previously allowed only
 
 ## Swift and Apple Compatibility
 
-The Objective-C header, SKIE wrappers, or Alpha Swift export output is a consumer API. Snapshot and compile it; do not infer it only from Kotlin declarations.
+The Objective-C header, SKIE wrappers, or Beta Swift export output is a consumer API. Snapshot and compile it; do not infer it only from Kotlin declarations.
 
 Changes that deserve explicit Swift review include:
 
@@ -225,7 +225,7 @@ Changes that deserve explicit Swift review include:
 - exported dependency set and static/dynamic linkage;
 - minimum Apple OS and supported XCFramework variants.
 
-Swift export is Alpha in Kotlin 2.4 and currently has incomplete type/integration coverage. A compiler or export-tool upgrade can change generated API even when application Kotlin source does not. Pin the toolchain, diff generated output, and compile a representative Xcode consumer on every upgrade.
+Swift export is Beta in Kotlin 2.5 and currently has incomplete type/integration coverage. A compiler or export-tool upgrade can change generated API even when application Kotlin source does not. Pin the toolchain, diff generated output, and compile a representative Xcode consumer on every upgrade.
 
 ---
 
@@ -334,7 +334,7 @@ Updating the ABI dump is the beginning of compatibility review, not evidence tha
 
 1. **Compatibility dimensions:** A change recompiles cleanly for Android but an old installed app crashes with `NoSuchMethodError`. Which promise was broken, and why did source compilation miss it?
 2. **ABI workflow:** `checkKotlinAbi` fails after a public change. When is `updateKotlinAbi` appropriate, and what evidence is required before committing its output?
-3. **Optional parameter:** You need to add `forceRefresh=false` to a published KMP function. Compare replacement, manual overload, `@JvmOverloads`, and experimental `@IntroducedAt` strategies across consumers.
+3. **Optional parameter:** You need to add `forceRefresh=false` to a published KMP function. Compare replacement, manual overload, `@JvmOverloads`, and `@IntroducedAt` strategies across consumers.
 4. **KLib hosts:** Why can an ABI check on Linux be insufficient for a library exporting iOS targets, and what does `keepLocallyUnsupportedTargets=false` change?
 5. **Sealed evolution:** A new payment status is added while old mobile clients and a SKIE Swift consumer are still active. Which source, runtime, and rollout failures must be addressed?
 6. **Deprecation:** How can `DeprecationLevel.HIDDEN` help binary compatibility, and why is it not a complete cross-platform removal strategy?
@@ -343,7 +343,7 @@ Updating the ABI dump is the beginning of compatibility review, not evidence tha
 
 1. Binary compatibility was broken: the old app still links the method descriptor produced by the previous library. Recompiling a source fixture proves only that the new declaration can satisfy current source; it does not exercise a previously compiled caller. Run old-client/new-library replacement tests and ABI validation.
 2. Update the reference only after the API change is intentional, versioned correctly, and reviewed for every consumer. The PR should include the ABI diff, Kotlin source/old-binary tests, generated Swift API and fixture results, serialization/behavior evidence, migration notes, and release classification. Regenerating solely to make CI green erases the guardrail.
-3. Replacing the function with a defaulted parameter preserves many source calls but breaks existing binaries unless a compatible entry point is retained. A manual old overload delegating to the new function is explicit across target boundaries. For this trailing-parameter JVM case, `@JvmOverloads` generates the original one-argument descriptor and preserves previously compiled Kotlin/JVM linkage, but it does not create an equivalent Native/Swift contract or solve every default-stub evolution. `@IntroducedAt` can generate version-aware hidden overloads but is experimental and must be verified on the exact toolchain/export paths before it replaces manual compatibility code.
+3. Replacing the function with a defaulted parameter preserves many source calls but breaks existing binaries unless a compatible entry point is retained. A manual old overload delegating to the new function is explicit across target boundaries. For this trailing-parameter JVM case, `@JvmOverloads` generates the original one-argument descriptor and preserves previously compiled Kotlin/JVM linkage, but it does not create an equivalent Native/Swift contract or solve every default-stub evolution. `@IntroducedAt` can generate version-aware hidden overloads (Stable since Kotlin 2.5), but must be verified on the exact toolchain/export paths before it replaces manual compatibility code.
 4. Apple-target klibs can be produced on supported non-Apple hosts; cinterop and final Apple binaries require macOS. ABI validation must cover the actual published target set, and generated Swift/API compatibility still needs the chosen Apple build gate. keepLocallyUnsupportedTargets=false rejects an incomplete local set rather than supplying missing target evidence.
 5. Recompiled Kotlin exhaustive `when` and SKIE-generated exhaustive Swift switches can fail when the new case appears. Plain Objective-C Swift may compile with a fallback yet mishandle the runtime subtype, and old apps may receive a new server value they cannot decode or safely interpret. Coordinate source migration, generated Swift compilation, wire unknown-case behavior, mixed-version tests, and server rollout/version gating.
 6. `HIDDEN` removes a declaration from new Kotlin source resolution while retaining a binary bridge for already compiled callers. It does not automatically preserve Swift wrapper shape, serialization names, behavior, framework exports, or every target's generated artifact. Keep adapters as needed, compile old consumers on all promised platforms, and remove physically only in the announced breaking window.

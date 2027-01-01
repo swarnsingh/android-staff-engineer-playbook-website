@@ -104,7 +104,14 @@ This slots next to your existing [AAB size gates](app-bundles.md) in the release
 
 ## 7. Backcompat mode — and why not to rely on it
 
-Devices can run a 4 KB-aligned app on a 16 KB kernel in a compatibility mode, but it shows users a warning dialog on first launch, and **Android 17 can treat incompatible binaries as fatal** (`bionic.linker.16kb.app_compat.enabled fatal`). The announced Play update-submission block, a user-visible warning, and a possible hard failure mean backcompat mode is a grace period, not a strategy. The `android:pageSizeCompat` manifest attribute configures compatibility-mode behavior and its warning; it does not realign or rebuild incompatible binaries.
+Devices can run a 4 KB-aligned app on a 16 KB kernel in compatibility mode, which can show a warning dialog. **On Android 17, fatal compatibility checking is an opt-in test configuration**, not the default platform behavior. On a test device, use:
+
+```bash
+adb shell setprop bionic.linker.16kb.app_compat.enabled fatal
+adb shell setprop pm.16kb.app_compat.disabled true
+```
+
+Restore the test device's previous properties afterward. The announced Play update-submission block and compatibility warnings mean backcompat mode is a grace period, not a strategy. The `android:pageSizeCompat` manifest attribute configures compatibility-mode behavior and its warning; it does not realign or rebuild incompatible binaries.
 
 ## 8. The staff-level rollout playbook
 

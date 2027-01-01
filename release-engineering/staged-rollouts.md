@@ -23,7 +23,7 @@ A safer cadence costs a week of latency but turns a "30% crash rate disaster" in
 ```kotlin
 // app/build.gradle.kts
 plugins {
-    id("com.github.triplet.play") version "4.1.1"
+    id("com.github.triplet.play") version "4.1.2"
 }
 
 play {
@@ -118,6 +118,8 @@ release['status'] = 'halted'
 When you halt:
 - New users on the previous fraction stop receiving the new version.
 - Users who already updated stay on the new version.
+
+**After 100%.** The Play Console also supports halting a fully completed rollout on tracks other than internal testing. On the track’s Releases tab choose Manage rollout → Halt rollout (also available via Publishing API). Play serves the previous eligible, fully rolled-out release to new users and users not yet on the halted version. This does not downgrade installed copies. The track’s first release cannot be halted this way, and a previous version with a policy violation cannot replace it. The halted full release can resume at a chosen percentage; use kill switches or a higher-version hotfix for users already affected. The fractional API example above is for an in-progress stage, not a recipe for halting a completed release.
 
 For users already on the bad release, kill switches (see `kill-switches.md`) disable the offending feature. Halting is the supply-side fix; kill switches are the demand-side fix.
 
@@ -237,6 +239,8 @@ Stored as a build artifact + appended to a release-history file. Post-mortems re
 ---
 
 ## 10. Further Reading
+
+- [Halting a fully rolled-out release](https://support.google.com/googleplay/android-developer/answer/16285429) — eligibility, previous-version substitution and resume behavior.
 
 - [In-app update availability and allowed flow types](https://developer.android.com/reference/com/google/android/play/core/appupdate/AppUpdateInfo).
 

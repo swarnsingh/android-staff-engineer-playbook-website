@@ -16,6 +16,8 @@ The retained cost depends on the actual graph. For illustration, six distinct re
 
 An app with memory leaks is a ticking time bomb.
 
+**Android 17 memory limits (all apps).** Memory limits are based on device RAM, distinct from the managed-heap cap. When the process exceeds its limit the system may throttle or terminate it. Baseline memory across device classes, watch anonymous RSS and swap and bitmap usage, and test constrained conditions using `adb shell am memory-limiter status` and `manual` for a test process. Play has announced February 15, 2027 memory optimization requirements; see the [release calendar](../../release-engineering/android-platform-compatibility.md#2027-release-calendar).
+
 ## Historical Context
 
 - **Dalvik (Pre-Android 5.0):** The original Android runtime. Its Garbage Collector was famously slow and "Stop-The-World" (it froze the entire app to clean up memory), leading to massive [Jank](jank.md) during fast allocations.
@@ -207,6 +209,9 @@ When attacking an `OutOfMemoryError` spike in production, a Staff engineer focus
      Large decoded images can create substantial native/process pressure (bitmap pixels are native-heap allocations since API 26). Actual failure depends on format, allocation, caches and device limits; distinguish this from a retained-object leak.
 
 ## Further Reading
+
+- [Android 17 all-app behavior changes](https://developer.android.com/about/versions/17/behavior-changes-all) — app memory limits and testing controls.
+- [Play memory usage optimization policy preview](https://support.google.com/googleplay/android-developer/answer/18852573) — announced P90 thresholds.
 
 - [`jank.md`](jank.md) — How Garbage Collection events (caused by bad memory management) pause the Main Thread and drop frames.
 - [`process-death-and-state-restoration.md`](../architecture/process-death-and-state-restoration.md) — How the OS brutally kills apps that consume too much RAM.

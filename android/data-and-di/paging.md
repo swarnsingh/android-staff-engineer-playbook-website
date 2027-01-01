@@ -1,5 +1,7 @@
 # Paging
 
+Room integration examples use the Room 2.x baseline. Room 3 is stable and has separate `androidx.room3` artifacts; use the matching Room 3 paging integration for new projects and confirm `PagingSource` invalidation and `RemoteMediator` transactions during migration. See [Room version guidance](room.md#overview).
+
 ## Overview
 
 `Paging 3` is the Jetpack library for loading and displaying massive datasets in small, manageable chunks (pages). 

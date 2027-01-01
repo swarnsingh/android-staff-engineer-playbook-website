@@ -1,5 +1,7 @@
 # Repository Source of Truth
 
+The repository/transaction design is independent of Room’s major version. The samples use Room 2.x (`androidx.room`); for new Room 3 projects adapt the transaction and builder APIs using the [Room migration boundary](room.md#overview).
+
 ## Overview
 
 A repository is not a bag of Retrofit and Room calls. In a production Android app, the repository defines the source-of-truth contract for a domain slice:

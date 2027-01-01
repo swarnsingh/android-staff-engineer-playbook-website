@@ -142,6 +142,10 @@ Startup is not one number.
 
 Call `reportFullyDrawn()` when the screen is meaningfully ready. Otherwise "startup" can look fast while users stare at placeholders.
 
+## Trigger-based production profiling
+
+On Android 17, [ProfilingManager memory triggers](https://developer.android.com/topic/performance/memory/manage-app-memory) add field evidence to local benchmarks. The artifact from [`TRIGGER_TYPE_ANOMALY`](https://developer.android.com/reference/android/os/ProfilingTrigger#TRIGGER_TYPE_ANOMALY) depends on the anomaly. For example, the system can collect a heap dump when the app hits a memory limit. `TRIGGER_TYPE_OOM` can trigger on the next startup after an `OutOfMemoryError` when the app registers for triggers. Captures are best effort and complement reproducible benchmarks. Use a consent-aware, rate-limited diagnostic pipeline, correlate profiles to build, device and workload, and apply appropriate controls to sensitive heap contents. See the [trigger-based profiling docs](https://developer.android.com/topic/performance/tracing/profiling-manager/trigger-based-capture) for API support and configuration.
+
 ## CI and Regression Policy
 
 Good CI policy:

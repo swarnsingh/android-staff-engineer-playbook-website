@@ -1,5 +1,7 @@
 # Device Connectivity and Location
 
+**Local network access:** Android 16 offered opt-in testing; on Android 17 for target API 37+, LAN access requires `ACCESS_LOCAL_NETWORK` (Nearby Devices group) or a supported system-mediated device picker. Use the picker for scoped device selection where available; request the runtime permission only for app-owned LAN communication that needs it. Test denied/revoked access, discovery and reconnect rather than assuming `INTERNET` alone permits LAN traffic. See [Android local network permission](https://developer.android.com/privacy-and-security/local-network-permission) and the [2027 Play declaration deadline](../../release-engineering/android-platform-compatibility.md#2027-release-calendar).
+
 ## Overview
 
 Bluetooth Low Energy (BLE) and location features are long-lived interactions with radios, permissions, device state, and background policy. A working API call is not a production architecture. The feature must define why access is needed, when scanning or updates stop, how reconnection behaves, and what survives process death.

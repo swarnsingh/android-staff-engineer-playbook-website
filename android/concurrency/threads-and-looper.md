@@ -58,7 +58,7 @@ public static void main(String[] args) {
     throw new RuntimeException("Main thread loop unexpectedly exited");
 }
 ```
-The UI thread never dies because it is trapped in `Looper.loop()`. Every time you click a button, the OS hardware sends an interrupt, which posts a `Message` to the Main Thread's `MessageQueue`. The Main `Looper` pulls it and executes your `onClick` listener.
+The main thread runs `Looper.loop()` for the process lifetime. InputReader and InputDispatcher route touch events through a native input channel to the window. The native looper monitors that channel’s file descriptor and dispatches events into the View hierarchy, where a gesture may reach an `onClick` listener. Input delivery does not require posting a Java `Message` for each event; a blocked main thread still prevents input handling.
 
 ### 2. Creating a Custom Worker Thread
 If you want to create a background thread that stays alive and accepts tasks:
@@ -95,6 +95,8 @@ Thread {
     }
 }.start()
 ```
+
+**Android 17 (target API 37+):** `MessageQueue` uses a new lock-free implementation, replacing the older private queue internals in the preceding model. Public `Handler`/`Looper` contracts remain the boundary; reflection on private fields or methods can break, including in test libraries. Update those dependencies and use supported APIs; compare latency and frame traces after the target upgrade.
 
 ## Architecture
 
@@ -213,7 +215,7 @@ When reviewing raw threading code, a Staff engineer focuses on lifecycle and syn
 2. **Explain why `Thread.sleep()` inside a Main Thread `Handler.post` block causes an Application Not Responding (ANR) error.**
    The `Runnable` inside `post` executes on the Main Thread. `Thread.sleep()` physically halts that OS thread, preventing the `Looper` from processing subsequent UI events like touch inputs, triggering an ANR.
 3. **Why does the Android Main Thread not simply exit its `main()` function and die after the app finishes launching? What keeps it alive?**
-   It is trapped in the infinite `Looper.loop()` blocking call. It continuously waits for and processes messages (like UI clicks or intents) until the process is killed.
+   The main thread stays in `Looper.loop()`, processing posted messages and native-polled events such as input until its loop exits or the process dies. Input does not arrive as one Java Message per touch.
 4. **Describe the memory leak that occurs when posting a delayed `Runnable` using a `Handler` in an Activity without clearing it in `onDestroy()`.**
    The delayed `Runnable` holds an implicit reference to the outer Activity. The `MessageQueue` holds the `Runnable` until the delay expires. Because the queue references the Runnable, the Garbage Collector cannot clean up the destroyed Activity.
 5. **What is a `HandlerThread`, and how does it differ from a standard Java `Thread`?**
@@ -231,6 +233,8 @@ When reviewing raw threading code, a Staff engineer focuses on lifecycle and syn
 
 ## Further Reading
 
+- [Android 17 target changes](https://developer.android.com/about/versions/17/behavior-changes-17) — lock-free MessageQueue.
+
 - [`coroutines-under-the-hood.md`](../concurrency/coroutines-under-the-hood.md) — How modern Kotlin builds its state machines on top of these raw thread pools.
 - [`anrs.md`](../performance/anrs.md) — What happens when the Main Looper gets blocked.
 - [Android Developers: Processes and Threads](https://developer.android.com/guide/components/processes-and-threads)
@@ -238,3 +242,5 @@ When reviewing raw threading code, a Staff engineer focuses on lifecycle and syn
 ### Official verification references
 
 - [Primary documentation or owning implementation](https://developer.android.com/reference/android/os/Looper#quitSafely())
+- [Android input architecture](https://source.android.com/docs/core/interaction/input)
+- [Platform InputEventReceiver native implementation](https://android.googlesource.com/platform/frameworks/base/+/HEAD/core/jni/android_view_InputEventReceiver.cpp)

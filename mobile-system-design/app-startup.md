@@ -297,6 +297,8 @@ class StartupBenchmark {
 
 CI runs this on a known device (or Firebase Test Lab) and fails the build if cold start regresses past the threshold.
 
+For existing Test Lab benchmark jobs, see the [device-test migration guidance](../release-engineering/ci-cd-for-mobile.md#7-ui-tests-on-firebase-test-lab).
+
 ### Window background pre-draw
 
 ```xml

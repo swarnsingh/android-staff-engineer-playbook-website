@@ -1572,10 +1572,10 @@
   },
   {
     "path": "mobile-system-design/push-notifications",
-    "diagram": "1adb53292bc61690",
+    "diagram": "5a055bc81d277809",
     "number": 2,
     "title": "The dispatcher owns the delivery policy",
-    "caption": "AppFcmMessagingService passes each FCM message to PushDispatcher, which chooses foreground presentation, a WorkManager refresh or an immediate notification built by NotificationFactory. Both the in-app path and the worker update the Room-backed inbox repository.",
+    "caption": "AppFcmMessagingService checks that the recipient matches the active account before dispatch. PushDispatcher chooses foreground presentation, a WorkManager refresh or an immediate notification built by NotificationFactory. The in-app path and the worker update the Room-backed inbox repository.",
     "sources": [
       "https://firebase.google.com/docs/cloud-messaging/android/receive-messages",
       "https://developer.android.com/develop/background-work/background-tasks/persistent"
@@ -1591,6 +1591,17 @@
         "id": "svc",
         "title": "AppFcmMessagingService",
         "role": "runtime"
+      },
+      {
+        "id": "recipient",
+        "title": "Recipient check",
+        "role": "neutral",
+        "detail": "active account"
+      },
+      {
+        "id": "drop",
+        "title": "Drop message",
+        "role": "neutral"
       },
       {
         "id": "disp",
@@ -1637,8 +1648,18 @@
       },
       {
         "from": "svc",
+        "to": "recipient",
+        "label": "checks recipient"
+      },
+      {
+        "from": "recipient",
         "to": "disp",
-        "label": "dispatches"
+        "label": "account matches"
+      },
+      {
+        "from": "recipient",
+        "to": "drop",
+        "label": "no match"
       },
       {
         "from": "disp",

@@ -153,7 +153,7 @@ Use truly immutable models or observable mutation. Immutable collection structur
 
 When reviewing code for Jank, a Staff engineer uses metrics, not feelings.
 
-1.  **Macrobenchmark:** I enforce CI pipelines that run `Macrobenchmark` tests on physical devices in the cloud (Firebase Test Lab). These tests literally measure the 99th percentile frame times (`P99 FrameDuration`) of a scroll operation. If a PR increases the P99 time from 12ms to 18ms, the PR is automatically rejected.
+1.  **Macrobenchmark:** I enforce CI pipelines that run `Macrobenchmark` tests on physical devices in a cloud device lab. For existing Firebase Test Lab jobs, see the [migration guidance](../../release-engineering/ci-cd-for-mobile.md#7-ui-tests-on-firebase-test-lab). These tests literally measure the 99th percentile frame times (`P99 FrameDuration`) of a scroll operation. If a PR increases the P99 time from 12ms to 18ms, the PR is automatically rejected.
 2. **Perfetto:** Compare the expected/actual frame and inspect app, RenderThread, GPU and scheduling dependencies. A long Main slice can explain a miss, but the refresh interval alone does not prove the responsible function.
 3.  **The "Release" Rule:** I frequently remind developers that R8 (ProGuard) strips dead code and inline functions. R8 optimization is required to hit 60fps in complex Compose apps.
 

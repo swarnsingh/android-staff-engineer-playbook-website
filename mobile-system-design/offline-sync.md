@@ -154,6 +154,8 @@ If an outbox row is too old to upgrade safely, do not drop it silently. Mark it 
 
 ## 5. Mobile App Architecture (~10 min)
 
+The illustrative stack uses Room 2.x; evaluate stable Room 3 for new development, including driver/transaction and SDK integration changes. [Room version guidance](../android/data-and-di/room.md#overview).
+
 ### Module structure
 
 ```
@@ -161,7 +163,7 @@ If an outbox row is too old to upgrade safely, do not drop it silently. Mark it 
 :feature:notes-list
 :feature:note-editor
 :core:network        ← Ktor 3 / Retrofit
-:core:database       ← Room 2.7+
+:core:database       ← Room (2.x baseline)
 :core:work           ← SyncWorker (periodic) + PushWorker (on-write)
 :core:sync           ← Outbox, ChangeTokenStore, ConflictResolver
 :domain:notes

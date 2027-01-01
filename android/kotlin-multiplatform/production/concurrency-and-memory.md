@@ -255,7 +255,7 @@ class StateObservation internal constructor(private val scope: CoroutineScope) {
 
 The Swift owner retains StateObservation while visible and calls close on disappearance, not only in deinit. Keep UI publication on MainActor and avoid a strong callback cycle (for example with a weak capture). Publishing from a background context violates SwiftUI's contract; it is not a universal guaranteed-crash diagnostic. The exported Swift names depend on the selected export path, so inspect the generated interface instead of assuming a FlowCollector.collect helper exists.
 
-### With Kotlin 2.4 Swift Export
+### With Swift export (Beta in Kotlin 2.5)
 
 ```swift
 struct ProfileScreen: View {
@@ -272,8 +272,8 @@ struct ProfileScreen: View {
         }
         .task {
             do {
-                // Kotlin 2.4 Swift Export exposes StateFlow/Flow
-                // as Swift AsyncSequence via asAsyncSequence().
+                // Swift export exposes StateFlow/Flow as a Swift
+                // AsyncSequence via asAsyncSequence().
                 // .task automatically cancels when the View disappears,
                 // which cancels the Kotlin collection job through the bridge.
                 for try await newState in viewModel.state.asAsyncSequence() {
@@ -298,7 +298,7 @@ struct ProfileScreen: View {
 3. When Swift's `Task` is cancelled (e.g., View disappears), the bridge cancels the Kotlin collection job.
 4. The Kotlin coroutine throws `CancellationException`, which unwinds the coroutine stack and releases references.
 
-For SKIE, the generated Flow wrapper is itself an AsyncSequence: iterate viewModel.state directly. The example above is specifically Swift export's asAsyncSequence API. Select one export path, verify its generated types and cancellation behavior, and keep SwiftUI state publication on MainActor. Swift export remains Alpha in Kotlin 2.4.
+For SKIE, the generated `Flow` wrapper is itself an `AsyncSequence`, so iterate `viewModel.state` directly. The `asAsyncSequence()` API used above was introduced with Flow export in the Kotlin 2.4 Alpha. Select one export path, verify its generated types and cancellation behavior, and keep SwiftUI state publication on `MainActor`.
 
 ```kotlin
 suspend fun loadProfileOnMain(): Profile =
@@ -367,9 +367,11 @@ On Darwin the current implementation compares CFRunLoopGetCurrent with CFRunLoop
 ### Official verification references
 
 - [Primary documentation or owning implementation](https://developer.android.com/guide/components/activities/process-lifecycle)
-- [Primary documentation or owning implementation](https://github.com/Kotlin/kotlinx.coroutines/blob/master/kotlinx-coroutines-core/nativeDarwin/src/Dispatchers.kt)
+- [Primary documentation or owning implementation](https://github.com/Kotlin/kotlinx.coroutines/blob/master/kotlinx-coroutines-core/apple/src/Dispatchers.kt)
 - [Primary documentation or owning implementation](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.native.concurrent/-thread-local/)
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/native-migration-guide.html)
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/native-objc-interop.html)
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/native-swift-export.html)
+- [Kotlin 2.4 release notes](https://kotlinlang.org/docs/whatsnew24.html) — Swift export Alpha and the introduction of Flow export.
+- [Kotlin 2.5 release notes](https://kotlinlang.org/docs/whatsnew25.html) — Swift export promotion to Beta.
 - [Primary documentation or owning implementation](https://skie.touchlab.co/features/flows)

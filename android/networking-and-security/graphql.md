@@ -114,6 +114,8 @@ graph TD
 
 Apollo's normalized-cache modules can reduce duplicate entity storage and notify operation watchers when cache identity and selected fields align. Persistence, offline behavior, conflict handling, freshness, privacy, and migration remain application concerns.
 
+The [Apollo cache migration guide](https://www.apollographql.com/docs/kotlin/caching/migration-guide) moves normalized caching to the independently versioned `com.apollographql.cache:normalized-cache:$cacheVersion` and `com.apollographql.cache:normalized-cache-sqlite:$cacheVersion` artifacts. The previous Apollo Kotlin v4 cache artifacts are deprecated in v5. Pin a compatible cache version, update package imports and cache compiler plugin/schema directives where used. The new SQLite cache schema can discard existing records during migration; never treat unsynced user state as disposable cache data. The following snippet illustrates the v4-style usage and is not a complete current dependency configuration.
+
 If Screen A fetches a User, and Screen B executes a "RenameUser" mutation, how does Screen A know to update?
 
 With Apollo, a normalized-cache write can notify affected watchers without a separate app-wide event bus.

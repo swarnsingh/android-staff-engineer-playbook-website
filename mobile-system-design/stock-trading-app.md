@@ -116,16 +116,18 @@ Idempotency-Key: 8f7a-…-uuid
 ### Fill push (FCM)
 
 ```json
-{ "type": "order.update", "orderId": "o_42" }
+{ "type": "order.update", "recipientId": "u_42", "orderId": "o_42" }
 ```
 
-The push is a hint with no symbol, quantity or price. The app fetches the order and shows details only for the signed-in account, so a late push on a shared phone leaks nothing. Sign-out unregisters the token.
+The push is a hint with no symbol, quantity or price. The app checks `recipientId` before fetching the order and shows details only for the signed-in account. Sign-out removes the [backend account-to-FCM-installation binding](push-notifications.md#fcm-installation-registration).
 
 > **Idempotency rule:** every order POST carries a client-generated UUID, created once for one user decision. Retries with the same key return the same `orderId` — the only safe way to avoid double-buys.
 
 ---
 
 ## 5. Mobile App Architecture (~10 min)
+
+The illustrative stack uses Room 2.x; evaluate stable Room 3 for new development, including driver/transaction and SDK integration changes. [Room version guidance](../android/data-and-di/room.md#overview).
 
 ### Module structure
 
@@ -136,7 +138,7 @@ The push is a hint with no symbol, quantity or price. The app fetches the order 
 :feature:positions
 :feature:charts
 :core:network        ← OkHttp + Retrofit + WebSocket
-:core:database       ← Room 2.7+, watchlist + order history
+:core:database       ← Room (2.x baseline), watchlist + order history
 :core:secure         ← Keystore, biometric prompts
 :core:work           ← order Outbox worker
 :domain:trading      ← order model, validators

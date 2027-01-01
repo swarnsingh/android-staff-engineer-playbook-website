@@ -16,7 +16,7 @@
 
 ## 1. Room KMP or SQLDelight
 
-Room supports KMP from version 2.7.0. Its compiler runs through KSP for every configured target, non-Android DAO operations must be asynchronous, and some Android Room features remain unavailable in common code. For an existing Room codebase, moving supported entities/DAOs to KMP may be lower risk than a database rewrite.
+Room supports KMP from version 2.7.0. Its compiler runs through KSP for every configured target, non-Android DAO operations must be asynchronous, and some Android Room features remain unavailable in common code. For an existing Room codebase, moving supported entities/DAOs to KMP may be lower risk than a database rewrite. Room 2.7 introduced KMP support historically; Room 3 reached stable in July 2026, with `androidx.room3` artifacts and a driver-based, Kotlin-only implementation. The migration is a major-version upgrade, not a requirement for every existing Room 2 app. Evaluate API and migration-test changes using the [Room 3 release notes](https://developer.android.com/jetpack/androidx/releases/room3).
 
 SQLDelight remains a strong alternative when SQL-first schemas, explicit queries, and its target driver model fit the team. Choose using a migration spike and the current [Room KMP limitations](https://developer.android.com/kotlin/multiplatform/room), not the obsolete premise that Room-generated code cannot target Kotlin/Native.
 
@@ -419,6 +419,8 @@ Swift also has no supported native Preferences DataStore reader. Reusing the sha
 5. **DataStore and extensions:** An App Group grants both processes access to a location, and shared Kotlin gives them the same API, but neither supplies cross-process locking, cache invalidation, or write serialization. Safe designs require a coordinator documented for multiple processes on the exact target/version, one designated writer publishing an atomically replaced and versioned snapshot for readers, or an intentionally interoperable native store such as an App Group `UserDefaults` suite when its semantics fit. Validate crash recovery and simultaneous access with separate-process tests.
 
 ## Further Reading
+
+- [Room 3 release notes](https://developer.android.com/jetpack/androidx/releases/room3) — KMP-first successor and major-version differences.
 
 - [Room for Kotlin Multiplatform](https://developer.android.com/kotlin/multiplatform/room) — Current setup, target support, DAO constraints, and unsupported APIs.
 - [Preferences DataStore for KMP](https://developer.android.com/kotlin/multiplatform/datastore) — Current `Storage<Preferences>` construction and Preferences-only KMP support.

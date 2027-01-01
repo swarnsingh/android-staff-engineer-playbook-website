@@ -62,6 +62,10 @@ Alternatively, you write rules in your `proguard-rules.pro` file:
 
 Resource shrinking removes resources identified as unused. Dynamic name lookup needs explicit analysis and possibly tools:keep; default string-name heuristics differ from strict mode. Do not rely on an older 1x1 replacement implementation as the current contract.
 
+### AGP 9 optimizer changes
+
+The [AGP 9 release notes](https://developer.android.com/build/releases/agp-9-0-0-release-notes) specify that resource shrinking is integrated into R8 and always uses precise shrinking; obsolete `android.r8.integratedResourceShrinking` and `android.enableNewResourceShrinker.preciseShrinking` Gradle properties now cause errors. R8 also accepts `-processkotlinnullchecks keep|remove_message|remove` (choose **one** argument). The default `remove_message` retains null checks but removes the compiler-generated messages; `keep` preserves those checks, while `remove` eliminates them and can change failure behavior at Java/Kotlin boundaries. Baseline release performance, size, retraced stack traces and reflection/serialization/integration behavior rather than choosing the strongest rule indiscriminately.
+
 ## Architecture
 
 ```mermaid
@@ -93,8 +97,11 @@ NullPointerException:
 ```
 
 To solve this, R8 generates a `mapping.txt` file during the build. This file acts as a dictionary (e.g., `com.example.UserRepository -> a`). 
-You **must** upload this `mapping.txt` file to Google Play Console and Firebase Crashlytics. They will use it to "de-obfuscate" the crash reports back into readable Kotlin class names. 
-*(Staff Note: The Firebase Crashlytics Gradle Plugin automates this upload).*
+For App Bundles built with AGP 4.1 or later, Play obtains the obfuscation mapping from the bundle automatically. For APK releases, upload the matching mapping manually to Play Console. Firebase Crashlytics has its own mapping upload through the Crashlytics Gradle plugin (unless disabled); verify it succeeded for the exact release variant. Archive matching mappings so you can retrace reports after release.
+
+### Play DEX code optimization
+
+From February 15, 2027, the announced Play policy applies across form factors to apps with more than 10 MB of DEX code and games with more than 50 MB. Play requires at least 25% coverage for each available metric: obfuscation, optimization and shrinking. Some builds lack optimization or shrinking metrics, so Play evaluates the figures it can report. Check the uploaded bundle in Play Console's App Bundle Explorer and validate the optimized release build. [Play policy preview](https://support.google.com/googleplay/android-developer/answer/18852573) · [Release calendar](../../release-engineering/android-platform-compatibility.md#2027-release-calendar)
 
 ## Tradeoffs
 
@@ -148,7 +155,7 @@ Run size checks on release-like, minified AABs. Debug APK size is noise.
 
 1.  What are the three distinct steps R8 performs to reduce the size of your Android application?
 2.  Explain why a developer must use the `@Keep` annotation on Kotlin Data Classes that are parsed from JSON using libraries like Gson.
-3.  If an application crashes in production with a stack trace consisting of `a.b.c(Unknown Source)`, what critical file did the deployment team fail to upload to Crashlytics?
+3.  If an application crashes in production with a stack trace consisting of `a.b.c(Unknown Source)`, what release-specific file and upload configuration should you check in Crashlytics?
 4.  Describe how R8 "Shrinking" (Tree Shaking) differs from R8 "Optimization".
 5.  What is the `shrinkResources` flag, and how can dynamically loading drawables by their String name cause it to break your app?
 6.  Explain the architectural difference between shipping a legacy `.apk` and a modern Android App Bundle (`.aab`) to the Google Play Store.
@@ -163,8 +170,8 @@ Run size checks on release-like, minified AABs. Debug APK size is noise.
    Shrinking (Tree Shaking to remove unused code), Obfuscation (renaming surviving classes and methods to short, meaningless names), and Optimization (rewriting code for efficiency, like inlining methods).
 2. **Explain why a developer must use the `@Keep` annotation on Kotlin Data Classes that are parsed from JSON using libraries like Gson.**
    Gson uses reflection at runtime to match JSON keys to class field names. If R8 obfuscates the class fields, Gson won't find the correct names and will fail. `@Keep` tells R8 not to obfuscate or shrink that class.
-3. **If an application crashes in production with a stack trace consisting of `a.b.c(Unknown Source)`, what critical file did the deployment team fail to upload to Crashlytics?**
-   They failed to upload the `mapping.txt` file, which maps the obfuscated R8 names back to the original Kotlin class and method names.
+3. **If an application crashes in production with a stack trace consisting of `a.b.c(Unknown Source)`, what release-specific file and upload configuration should you check in Crashlytics?**
+   Check the exact release variant’s `mapping.txt`, which maps obfuscated R8 names back to the original symbols, and verify the Crashlytics Gradle plugin’s mapping upload succeeded.
 4. **Describe how R8 "Shrinking" (Tree Shaking) differs from R8 "Optimization".**
    Shrinking statically analyzes the execution path and deletes completely unused classes and methods. Optimization actively alters the surviving code (e.g., removing dead `if` branches, inlining functions) to make it execute faster.
 5. **What is the `shrinkResources` flag, and how can dynamically loading drawables by their String name cause it to break your app?**
@@ -191,3 +198,5 @@ Run size checks on release-like, minified AABs. Debug APK size is noise.
 - [Primary documentation or owning implementation](https://developer.android.com/studio/write/vector-asset-studio)
 - [Primary documentation or owning implementation](https://developer.android.com/topic/performance/app-optimization/customize-which-resources-to-keep)
 - [Primary documentation or owning implementation](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization)
+- [Play Console deobfuscation mapping and native symbols](https://support.google.com/googleplay/android-developer/answer/9848633)
+- [Crashlytics deobfuscation](https://firebase.google.com/docs/crashlytics/android/get-deobfuscated-reports)

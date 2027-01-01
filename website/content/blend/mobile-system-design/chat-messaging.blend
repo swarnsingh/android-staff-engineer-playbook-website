@@ -2,7 +2,7 @@
      The original chapter is rendered in full; everything here is added around it. The timeline, try-first prompts,
      decision cards and pushback checks are generated from the chapter by website/scripts/walkthrough.py.
      Hand-authored here: the step-through and the end recap.
-     Verified 2026-11-01 against chat-messaging.md at source 49620c3 (§6 storage and account boundary, §7 deep dive and failure modes, §9 concerns, §10 follow-ups). -->
+     Verified 2026-11-01 against chat-messaging.md at source 49620c3 (§6 storage and account boundary, §7 deep dive and failure modes, §9 concerns, §10 follow-ups). Sign-out registration wording updated against source cb00e5db. -->
 
 <!-- @after 7. Deep Dive: Send Flow (15 min) :: animation -->
 ### Follow one message from tap to read
@@ -184,7 +184,7 @@
   },
   {
     "label": "Sign-out wipes this account",
-    "caption": "Sign-out records a signingOut flag so the next launch can finish an interrupted wipe. It closes the socket, cancels outbox work, deletes the FCM token, clears notifications and Coil’s caches, and deletes the database and its passphrase. Queued messages are lost, so warn first. They can’t go out under the next account’s token.",
+    "caption": "Sign-out records a signingOut flag so the next launch can finish an interrupted wipe. It closes the socket, cancels outbox work, removes the server’s account-to-FCM-installation binding, clears notifications and Coil’s caches, and deletes the database and its passphrase. Queued messages are lost, so warn first. They can’t go out under the next account’s token.",
     "state": {
       "room": "warn",
       "worker": "ghost",

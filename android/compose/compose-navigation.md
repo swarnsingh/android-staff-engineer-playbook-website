@@ -15,7 +15,7 @@
 | Want least migration churn | Keep the navigation generation already in production |
 | Building a fresh Compose app | **Nav 3 stable** unless a required integration is Nav 2-only |
 
-Nav 2 remains supported and common in existing apps. Nav 3 is production-ready, Compose-first, and the better default to evaluate for greenfield Compose applications. Stable does not mean feature-identical: inventory deep links, Hilt integration, adaptive scenes, and third-party navigation tooling before migrating.
+Nav 2 remains supported and common in existing apps. Nav 3 is production-ready, Compose-first, and the current official architecture recommendation for greenfield Compose applications. Stable does not mean feature-identical: inventory deep links, Hilt integration, adaptive scenes, and third-party navigation tooling before migrating.
 
 ---
 
@@ -316,7 +316,7 @@ Scenes let a renderer map multiple back-stack entries into one adaptive layout f
 ```kotlin
 NavDisplay(
     backStack = backStack,
-    sceneStrategy = rememberListDetailSceneStrategy<AppKey>(),
+    sceneStrategies = listOf(rememberListDetailSceneStrategy<AppKey>()),
     entryProvider = entryProvider {
         entry<EmailList>(
             metadata = ListDetailSceneStrategy.listPane(),
@@ -371,7 +371,7 @@ SharedTransitionLayout {
 
 ## Deep Links in Nav 3
 
-Nav 3 takes a different approach: rather than registering deep-link patterns per entry, you parse the URL yourself and translate to a back-stack state.
+Nav 3 leaves back-stack ownership with the app. Navigation 3 1.2+ provides deep-link support: declare activity intent filters, build a `DeepLinkRequest` from the incoming `Intent`, match with `DeepLinkMatcher` instances (for example `UriDeepLinkMatcher` with a serialized `NavKey`), select the best result and translate it into the app’s back stack. Use `withBackStack` when a match should synthesize parent keys. Both initial and subsequent intents need testing, with auth and route-input validation before modifying state. The following simplified manual parser is the older/custom approach, not a requirement in current Navigation 3; validate scheme/host and handle subsequent intents in production.
 
 ```kotlin
 class MainActivity : ComponentActivity() {
@@ -402,7 +402,7 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
-More code than Nav 2's `deepLinks = listOf(...)`, but you control:
+The custom example has more code than Nav 2's `deepLinks = listOf(...)`, but with either Nav 3 matching approach you control:
 - Which routes the deep link constructs (e.g., synthesize Home + Profile so back works).
 - Auth gating (don't push Profile if not signed in).
 - Logging and analytics inline.
@@ -420,7 +420,7 @@ More code than Nav 2's `deepLinks = listOf(...)`, but you control:
 | Multi-pane | Add-on library, awkward | First-class via Scene strategies |
 | Custom transitions | Per-call lambda | Per-entry metadata |
 | KMP support | Compose Multiplatform provides Navigation Compose 2 for commonMain | Navigation 3 has multiplatform runtime support; check per-platform integrations for either choice |
-| Deep links | Declarative `deepLinks = [...]` | Imperative parse + back-stack mutation |
+| Deep links | Declarative `deepLinks = [...]` | 1.2+ deep-link matchers produce keys; app constructs back stack (custom parser optional) |
 | ViewModel scoping | Automatic via NavBackStackEntry | Explicit via decorators |
 | Boilerplate | Lower | Higher |
 | Production readiness | Existing and greenfield apps | Production-ready; strongest fit for greenfield Compose, adaptive, or KMP work |
@@ -528,7 +528,7 @@ fun EmailApp() {
     NavDisplay(
         backStack = backStack,
         onBack = { backStack.removeLastOrNull() },
-        sceneStrategy = rememberListDetailSceneStrategy(),
+        sceneStrategies = listOf(rememberListDetailSceneStrategy()),
         entryProvider = entryProvider {
             entry<Inbox>(metadata = ListDetailSceneStrategy.listPane()) {
                 InboxScreen(
@@ -632,7 +632,7 @@ When reviewing Compose Navigation code:
 8. A team is considering Nav 3 for a phone-only Android app. Walk through your pushback (or not).
 9. ViewModel scoping in Nav 3 — how is it different from Nav 2's automatic `NavBackStackEntry` behavior?
 10. Migration path Nav 2 → Nav 3 — propose a phased rollout for a large app with nested graphs and deep links.
-11. Deep links in Nav 2 vs Nav 3 — explain the philosophical difference (declarative vs imperative).
+11. How do Nav 2 and Nav 3 match a deep link, and who owns construction and validation of the resulting back stack?
 12. Custom transitions in Nav 3 — how do you add a shared-element animation between list and detail?
 13. Why is `NavController` an architectural smell when passed deep into a Composable?
 14. A Nav 2 nested `navigation<CheckoutGraph>` block — what does it buy you vs flat composable entries?
@@ -651,7 +651,7 @@ When reviewing Compose Navigation code:
 8. Nav 3 is stable, so alpha status is no longer a reason to reject it. Decide on migration cost, ecosystem integration, deep links, ViewModel ownership, adaptive needs, and team readiness.
 9. Nav 2 supplies `NavBackStackEntry`-scoped stores automatically. Nav 3 uses `rememberViewModelStoreNavEntryDecorator()` from the lifecycle add-on, or another explicit owner strategy, making lifetime policy visible. Pair it with `rememberSaveableStateHolderNavEntryDecorator()` when entry content uses saveable state.
 10. Type routes first, isolate navigation behind callbacks, migrate a bounded graph, add parity tests and telemetry, then expand graph by graph with a rollback path.
-11. Nav 2 declares deep links on destinations and lets the controller reconstruct a route. Nav 3 code parses an external intent into the application-owned entry list.
+11. Nav 2 declares deep links on destinations and lets the controller reconstruct a route. Nav 3 1.2+ supports matching `DeepLinkRequest` to `NavKey` or back-stack results, with the app retaining ownership of stack construction, validation and auth gating.
 12. Install the appropriate scene/transition support, attach shared-element keys to corresponding content, and define the scene transition rather than smuggling animation state through routes.
 13. It couples reusable UI to graph mechanics and makes previews/tests harder. Pass semantic callbacks such as `onProfileSelected(id)`.
 14. The nested graph establishes a scoped flow boundary, graph-level start destination, shared ViewModel lifetime, and a single unit to pop or deep link into.
@@ -676,6 +676,9 @@ When reviewing Compose Navigation code:
 
 ## Further Reading
 
+- [Navigation 3 deep links](https://developer.android.com/guide/navigation/navigation-3/deep-links) — matcher, request and back-stack construction.
+- [Android architecture recommendations](https://developer.android.com/topic/architecture/recommendations) — current Compose navigation recommendation.
+
 - [`compose-runtime.md`](compose-runtime.md) — `NavDisplay` uses the same recomposition engine.
 - [`stability.md`](stability.md) — stability rules for Compose state read by navigation UI.
 - [`snapshot-system.md`](snapshot-system.md) — what powers Nav 3's back-stack observability.
@@ -698,3 +701,4 @@ When reviewing Compose Navigation code:
 ### Official verification references
 
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/multiplatform/compose-navigation.html)
+- [Navigation 3 scenes and scene strategies](https://developer.android.com/guide/navigation/navigation-3/scenes)

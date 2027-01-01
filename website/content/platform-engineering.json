@@ -5,5 +5,7 @@
   "platform-engineering/sdk-distribution.md": "Publishing an Android SDK creates a contract beyond its source code. Learn what an AAR carries and how to package, publish and support it.",
   "platform-engineering/custom-lint-and-static-analysis.md": "Repeated review feedback belongs in a repeatable check. Learn when to write custom lint rules, how to distribute them and how to roll them out.",
   "platform-engineering/build-graph-scaling.md": "A deep dependency chain leaves build workers idle. Learn to profile the critical path, widen the graph and improve build feedback.",
-  "platform-engineering.md": "Build internal platforms that teams willingly use: start with paved roads and shared interfaces, then govern distribution, automate checks and shorten build feedback."
+  "platform-engineering.md": "Build internal platforms that teams willingly use: start with paved roads and shared interfaces, then govern distribution, automate checks and shorten build feedback.",
+  "platform-engineering/architecture-economics.md": "Compare the costs and benefits of an architecture change, then decide what to measure after rollout.",
+  "platform-engineering/ai-assisted-engineering.md": "Set permissions for coding assistants and define the independent checks a change must pass before release."
 }

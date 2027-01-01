@@ -6,9 +6,9 @@
 
 ## Current Baseline
 
-As of Compose Multiplatform 1.12.1:
+As of Compose Multiplatform 1.13.0:
 
-- Android and iOS are supported from Android 5.0 (API 21) and iOS 14 respectively.
+- The [1.13 release notes](https://kotlinlang.org/docs/multiplatform/whats-new-compose-113.html) raise the Android minimum to Android 7.0 (API 24) and compile SDK to 37.1; 1.12.1 supported API 21. The general [compatibility table](https://kotlinlang.org/docs/multiplatform/compose-compatibility-and-versioning.html) still lists API 21, so use the release-specific requirement and verify the resolved artifacts. The iOS framework minimum is iOS 14.
 - Compose Multiplatform uses Jetpack Compose artifacts published by Google on Android and JetBrains-maintained implementations for other targets.
 - The current line uses the K2 compiler and requires the Compose Compiler Gradle plugin to match the Kotlin plugin version.
 - iOS support is stable. Web support has a different maturity and compatibility envelope, so do not infer web readiness from mobile readiness.

@@ -317,7 +317,10 @@ APK secrets:
 Server-issued runtime:
   - OAuth access token        15 min
   - OAuth refresh token       30 days
-  - FCM device token          rotates server-side
+
+Messaging routing identifiers (not account authentication):
+  - FCM registered FID        installation-scoped, reconcile registrations and account links
+  - legacy FCM token          transitional registration target
 
 On-device generated:
   - Keystore: wallet_data_v1  AES-256-GCM, StrongBox where avail
@@ -328,7 +331,7 @@ CI / build:
   - Play store API key        in secret manager, scoped to release pipeline
 ```
 
-Track ownership, rotation cadence, and where each lives. A spreadsheet beats nothing.
+Track ownership, rotation cadence, and where each lives. A spreadsheet beats nothing. FCM registration targets are routing identifiers, not proof of account identity; protect the backend association and remove it on sign-out as described in [FCM installation registration](../mobile-system-design/push-notifications.md#fcm-installation-registration). The provider controls registration lifecycle; do not treat it as OAuth or server-side key rotation.
 
 ---
 

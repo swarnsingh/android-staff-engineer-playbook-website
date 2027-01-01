@@ -107,7 +107,7 @@ Map platform/library failures at the adapter boundary.
 Two reasons this is usually safer than exposing library exceptions:
 
 1. **Swift interop:** on the default Objective-C export path, only exceptions listed by `@Throws` are converted to `NSError` for non-suspending functions; unexpected Kotlin exceptions terminate the program. A domain result makes expected failures explicit in the API instead of relying on a platform exception hierarchy.
-2. **Exhaustiveness — with an export-path caveat:** a sealed error type gives Kotlin callers compile-time exhaustiveness. Swift callers through Objective-C export receive class-like representations and still need a fallback case. Kotlin 2.4's Alpha Swift export improves Swift-native mappings, but it is incomplete and should not be treated as a stable production contract. Review generated APIs and every added error case on iOS.
+2. **Exhaustiveness — with an export-path caveat:** a sealed error type gives Kotlin callers compile-time exhaustiveness. Swift callers through Objective-C export receive class-like representations and still need a fallback case. Kotlin 2.5's Beta Swift export improves Swift-native mappings, but it is incomplete and should not be treated as a stable production contract. Review generated APIs and every added error case on iOS.
 
 ## Time, IDs, Randomness
 
@@ -158,7 +158,7 @@ The asymmetry that makes this rule matter: Android callers have natural structur
 Exposing `suspend fun` and `Flow` lets Kotlin callers preserve structured ownership. Swift behavior depends on the export path:
 
 - The default Objective-C export path exposes suspending functions through completion handlers (and an experimental Swift `async` import); `Flow` observation is not directly integrated with SwiftUI. A maintained adapter or a library such as SKIE/KMP-NativeCoroutines must connect jobs to the Swift owner's lifetime.
-- Kotlin 2.4's Alpha Swift export maps suspending functions to `async` and flows to `AsyncSequence` with built-in concurrency support. Because the feature is Alpha, validate cancellation and generated API behavior with the exact Kotlin version before adopting it.
+- Kotlin 2.5's Beta Swift export maps suspending functions to `async` and flows to `AsyncSequence` with built-in concurrency support. Because the feature is Beta, validate cancellation and generated API behavior with the exact Kotlin version before adopting it.
 
 In both cases, lifecycle ownership must be explicit and tested rather than hidden inside a use case.
 
@@ -252,7 +252,7 @@ Platform tests should prove:
 ## Probing Questions
 
 1.  How do you tell a domain-shaped interface from a platform-mirror interface in review? Give the smell for each.
-2.  Why should shared code usually expose domain failures instead of library exceptions, and how do Objective-C export and Alpha Swift export change the Swift-side tradeoffs?
+2.  Why should shared code usually expose domain failures instead of library exceptions, and how do Objective-C export and Beta Swift export change the Swift-side tradeoffs?
 3.  A shared class creates its own `CoroutineScope`. Whose lifecycle is it implicitly claiming to know, and what goes wrong on iOS?
 4.  Background sync must be shared across Android and iOS. Which parts do you put in `commonMain`, which stay platform-side, and where exactly is the interface between them?
 5.  When do you reach for `PlatformCapabilities` instead of `expect/actual`, and how do you test capability-dependent logic without a device?
@@ -261,7 +261,7 @@ Platform tests should prove:
 ## Answer Key
 
 1. A domain-shaped interface is named in the consumer's language and contains only operations the domain needs, such as `SecureTokenStore.readAccessToken()`. A platform mirror repeats one SDK's nouns, overloads, configuration objects, or lifecycle assumptions, such as `KeystoreWrapper.enqueueUniqueWork(...)`; the other platform must emulate foreign semantics. Review callers first, then make the smallest contract that satisfies them.
-2. Map expected failures to domain values so callers get a documented, testable contract independent of Retrofit, Ktor, `NSError`, or a database driver. With Objective-C export, only `@Throws`-listed exceptions become `NSError` for non-suspending functions, unexpected exceptions can terminate the process, and sealed types are not exhaustively switchable in Swift. Alpha Swift export offers more Swift-native mappings but remains incomplete and version-sensitive. Keep unexpected programmer failures exceptional; do not convert every throwable into a business result.
+2. Map expected failures to domain values so callers get a documented, testable contract independent of Retrofit, Ktor, `NSError`, or a database driver. With Objective-C export, only `@Throws`-listed exceptions become `NSError` for non-suspending functions, unexpected exceptions can terminate the process, and sealed types are not exhaustively switchable in Swift. Beta Swift export offers more Swift-native mappings but remains incomplete and version-sensitive. Keep unexpected programmer failures exceptional; do not convert every throwable into a business result.
 3. It is implicitly claiming to know the lifetime of every Android and iOS consumer. A private long-lived scope can outlive a SwiftUI screen, retain objects, deliver stale state, or keep work running after navigation. Return suspending operations/flows or use an explicitly owned shared component; connect its cancellation to Android lifecycle/ViewModel ownership and to a deliberate Swift owner, then test disposal on both platforms.
 4. Share outbox state, serialization, deduplication/idempotency, batching, retry decisions, and the operation that performs one bounded sync window. Keep WorkManager constraints/unique-work semantics on Android and BGTaskScheduler/foreground opportunities on iOS. A small domain-shaped port such as `requestSyncSoon()` plus a platform call into `runSyncWindow(budget)` crosses the boundary without pretending the schedulers are equivalent.
 5. Use capabilities when availability or limits differ at runtime—background refresh, device integrity, or upload budgets—and shared policy genuinely needs to branch on them. Use `expect`/`actual` when each compiled target must supply a declaration with the same semantic contract. Test capability-dependent logic in `commonTest` by passing representative capability values, including unsupported and constrained cases.
@@ -276,4 +276,4 @@ Platform tests should prove:
 - [`../../mobile-system-design/offline-sync.md`](../../mobile-system-design/offline-sync.md) - the sync engine boundary example in full.
 - [Kotlin Multiplatform API guidelines](https://kotlinlang.org/docs/api-guidelines-build-for-multiplatform.html) - official guidance for common APIs and platform-specific behavior.
 - [Swift/Objective-C interoperability](https://kotlinlang.org/docs/native-objc-interop.html) - stable export mappings and limitations.
-- [Swift export](https://kotlinlang.org/docs/native-swift-export.html) - current Alpha Swift-native export behavior.
+- [Swift export](https://kotlinlang.org/docs/native-swift-export.html) - current Beta Swift-native export behavior.

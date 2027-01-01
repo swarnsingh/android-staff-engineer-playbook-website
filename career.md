@@ -25,4 +25,4 @@ Prerequisite: read [Leadership](leadership.md) and bring examples from your own 
 4. [Writing Technical Documents (RFCs)](career/writing-rfcs.md)
 5. [Performance Reviews & Promotion](career/performance-reviews-and-promotion.md)
 
-**Finish:** choose one cross-team problem and apply the technical, operational, and leadership paths to a real proposal and rollout.
+**Finish:** choose one cross-team problem and apply the technical, operational, and leadership paths to a real proposal and rollout. Use [Staff Engineering Capstones and Assessment](leadership/staff-engineering-capstones.md) for structured practice and review, and distinguish practice from actual production and promotion evidence.

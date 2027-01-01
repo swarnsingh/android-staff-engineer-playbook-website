@@ -58,7 +58,7 @@ Do not automatically reuse that fingerprint for runtime integrations. With Play 
 - **App-signing certificate:** signs the APK installed from Play. Register this fingerprint with Firebase, Google Maps restrictions, OAuth/Sign-In configuration, and Digital Asset Links when those services identify the installed app.
 - **Debug or internal-distribution certificates:** register separately only for the environments that use them.
 
-Copy the app-signing fingerprint from Play Console's **App integrity** page rather than deriving it from the upload keystore.
+Copy the app-signing fingerprint from Play Console's **Protected with Play → Play Store distribution → Go to Play app signing** page (or **Play Store protection → Manage Play app signing**) rather than deriving it from the upload keystore.
 
 ---
 
@@ -157,7 +157,7 @@ Never commit the keystore or expose it through `local.properties`. The example s
 ```yaml
 # .github/workflows/release.yml
 - id: gcp-auth
-  uses: google-github-actions/auth@v2
+  uses: google-github-actions/auth@v3
   with:
     workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
     service_account: ${{ secrets.GCP_RELEASE_SA }}
@@ -282,7 +282,7 @@ apksigner verify --print-certs app-release.apk | grep -q "CN=Android Debug" && {
 If the upload key leaks:
 
 1. Generate a new upload key and export its public certificate.
-2. **Request an upload-key reset** (Play Console → Setup → App integrity) and submit the new certificate.
+2. **Request an upload-key reset** (Play Console → Protected with Play → Play Store distribution → Go to Play app signing) and submit the new certificate.
 3. Disable access to the leaked secret material and preserve the evidence required for incident analysis.
 4. Audit which CI runs and principals accessed the old key.
 5. Rotate other credentials only when exposure analysis shows they shared the affected boundary.
@@ -357,3 +357,4 @@ Wire these into the release workflow as `Verify signature` steps.
 ---
 
 > **In short:** distinguish the upload certificate from the app-signing certificate; centralize and audit access to signing material; enable only the schemes required by the supported fleet; verify the actual APK and AAB artifacts in CI; and document upload-key reset separately from app-signing-key rotation.
+- [Google auth v3 action manifest](https://github.com/google-github-actions/auth/blob/v3/action.yml)

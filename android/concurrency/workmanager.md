@@ -139,8 +139,8 @@ fun scheduleSync(context: Context) {
     - *Pros:* Survives reboots. Handles constraints perfectly. Built-in retries and exponential backoff.
     - *Cons:* Execution is at the mercy of the OS. Even if constraints are met, the OS might delay execution for 10+ minutes to batch it with other apps to save battery.
 - **Foreground Service:**
-    - *Pros:* Executes *instantly*. Bypasses Doze mode almost completely.
-    - *Cons:* Massive developer overhead. Requires user-visible notification. Crashes app on Android 12+ if launched from background.
+    - *Pros:* Supports user-visible ongoing work and higher process importance; execution remains subject to start rules, service-type limits and applicable power restrictions.
+    - *Cons:* Massive developer overhead. Requires user-visible notification. Starting from the background without a valid exemption can throw on Android 12+ when targeting API 31+.
 
 *Staff Note:* Request expedited work with `setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)` or choose `DROP_WORK_REQUEST` when falling back is inappropriate. Expedited work is quota-limited and not a guarantee of immediate execution. On pre-Android-12 releases WorkManager may use a foreground service for compatibility; supply the required foreground information.
 
@@ -149,8 +149,8 @@ fun scheduleSync(context: Context) {
 - **The `IllegalStateException` on Initialization:**
   If you attempt to use Dependency Injection (like Dagger/Hilt) with WorkManager, you must disable the default WorkManager initializer in the `AndroidManifest.xml` and initialize it manually in your `Application.onCreate()`. If you miss this, WorkManager will try to instantiate your Workers using reflection (empty constructor), failing to inject the API/Database, and crashing immediately.
 - **The 10-Minute Timeout:**
-  A `Worker` has a strict maximum execution time limit imposed by the OS (historically 10 minutes). If your `doWork()` method takes 11 minutes (e.g., downloading a massive 4K movie on 3G), the OS will abruptly kill the worker. 
-  *(Fix: Break massive tasks into smaller chunks, or use a Foreground Service for unbounded execution times).*
+  Ordinary workers have a roughly ten-minute execution window. A long-running worker can run longer by explicitly supplying foreground information; it remains subject to system limits. On Android 15+ for apps targeting API 35+, each of the `dataSync` and `mediaProcessing` foreground service types has a six-hour cumulative background runtime budget per app in 24 hours; returning the app to the foreground resets the timer. On Android 16+, long-running workers can also consume job runtime quota.
+  *(Fix: Checkpoint or break work into smaller chunks. Consider a user-initiated data transfer job for a qualifying user-requested transfer, or a long-running worker with foreground information when appropriate.)*
 - **The Force-Stop Misconception:**
   WorkManager is persistent, but it is not a way to override explicit user intent. If the user force-stops the app from system settings, Android places the package into a stopped state and background work will not continue running as if nothing happened.
   *(Fix: Design WorkManager for app exits, process death, constraints, retries, and reboot persistence. Do not promise execution after a user force-stop; reconcile pending server/client state the next time the app is opened).*
@@ -174,7 +174,7 @@ fun scheduleSync(context: Context) {
 1.  Explain the fundamental difference in use-case between a Coroutine launched in `viewModelScope` and a `CoroutineWorker` scheduled via `WorkManager`.
 2.  How does `WorkManager` guarantee that a task will execute even if the device completely loses power and is rebooted?
 3.  What is `ExistingWorkPolicy`, and why is it critical when enqueuing work from a high-traffic area of your application (like `MainActivity.onCreate`)?
-4.  Describe the 10-minute execution limit of `WorkManager`. What architectural pattern should you use if you need to download a 5GB file?
+4.  Describe the execution window of ordinary `WorkManager` workers. What architectural pattern should you use if you need to download a 5GB file?
 5. What does an expedited WorkRequest request, and what happens when its quota is unavailable?
 6.  Explain how `WorkManager` handles the concept of "Constraints" and how this differs from manually checking the Wi-Fi state before launching a Coroutine.
 7.  If a `CoroutineWorker` returns `Result.retry()`, how does `WorkManager` decide when to execute the job again?
@@ -190,8 +190,8 @@ fun scheduleSync(context: Context) {
    It immediately writes the task configuration to a persistent internal Room database. On reboot, it re-reads the database and re-schedules pending jobs with the OS `JobScheduler`.
 3. **What is `ExistingWorkPolicy`, and why is it critical when enqueuing work from a high-traffic area of your application (like `MainActivity.onCreate`)?**
    It determines how to handle enqueuing a task with an ID that is already pending. It is critical to use `KEEP` or `REPLACE` to prevent spamming the database with thousands of duplicate tasks.
-4. **Describe the 10-minute execution limit of `WorkManager`. What architectural pattern should you use if you need to download a 5GB file?**
-   The OS restricts background execution to ~10 minutes to save battery. For a 5GB file, you should break it into smaller chunked tasks or use a Foreground Service to maintain unbounded execution.
+4. **Describe the execution window of ordinary `WorkManager` workers. What architectural pattern should you use if you need to download a 5GB file?**
+   Ordinary workers have a roughly ten-minute execution window. For a 5GB file, checkpoint and resume transfers, and consider a user-initiated data transfer job for qualifying user-requested transfers or a long-running foreground worker when appropriate. Foreground execution is not unlimited: service-type timeouts and, on Android 16+, job runtime quotas can apply.
 5. **What does an expedited WorkRequest request, and what happens when its quota is unavailable?**
    It requests prompt execution for short, important work within system quota. Use setExpedited with an OutOfQuotaPolicy to choose ordinary-work fallback or dropping the request. It does not guarantee immediate execution or exempt arbitrary background work from platform restrictions.
 6. **Explain how `WorkManager` handles the concept of "Constraints" and how this differs from manually checking the Wi-Fi state before launching a Coroutine.**
@@ -215,3 +215,6 @@ fun scheduleSync(context: Context) {
 
 - [Primary documentation or owning implementation](https://developer.android.com/develop/background-work/background-tasks/persistent/getting-started/define-work#expedited)
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/cancellation-and-timeouts.html)
+- [Long-running workers](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/long-running)
+- [Foreground service timeouts](https://developer.android.com/develop/background-work/services/fgs/timeout)
+- [Android 15 behavior changes](https://developer.android.com/about/versions/15/behavior-changes-15)

@@ -6,6 +6,8 @@ Adaptive Compose is not "tablet support." It is the discipline of building one p
 
 A Staff engineer's job is to make the app resilient to changing window size, posture, input mode, density, font scale, and lifecycle while preserving navigation correctness and state.
 
+**Platform enforcement:** On Android 16, target API 36+ apps generally have orientation, aspect ratio and resizability restrictions ignored on displays with smallest width at least 600dp; the API 36 opt-out is temporary. Android 17 removes that opt-out for target API 37+ apps. Check the documented exceptions (including games), test window resizing instead of relying on manifest orientation locks, and plan for Play’s April 2027 foldable quality and screenshot requirements in the [release calendar](../../release-engineering/android-platform-compatibility.md#2027-release-calendar).
+
 ## First Principles
 
 | Axis | What changes | Staff-level risk |
@@ -31,15 +33,17 @@ fun InboxRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    when (windowSizeClass.windowWidthSizeClass) {
-        WindowWidthSizeClass.Compact -> InboxCompact(state, viewModel::onAction)
-        WindowWidthSizeClass.Medium -> InboxMedium(state, viewModel::onAction)
-        WindowWidthSizeClass.Expanded -> InboxExpanded(state, viewModel::onAction)
+    when {
+        windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND) ->
+            InboxExpanded(state, viewModel::onAction)
+        windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) ->
+            InboxMedium(state, viewModel::onAction)
+        else -> InboxCompact(state, viewModel::onAction)
     }
 }
 ```
 
-Window size class is a policy input. It should not replace layout constraints inside reusable components.
+Use the [breakpoint API](https://developer.android.com/reference/kotlin/androidx/window/core/layout/WindowSizeClass) rather than deprecated `windowWidthSizeClass` and `WindowWidthSizeClass`. Test largest breakpoints first; large and extra-large windows can reuse the expanded policy until the product needs a distinct layout. Window size class is a policy input. It should not replace layout constraints inside reusable components.
 
 ```kotlin
 @Composable
@@ -156,13 +160,12 @@ Decision pattern:
 
 ```kotlin
 data class AdaptiveLayoutInfo(
-    val widthClass: WindowWidthSizeClass,
-    val heightClass: WindowHeightSizeClass,
+    val windowSizeClass: WindowSizeClass,
     val hasSeparatingFold: Boolean
 )
 
 fun AdaptiveLayoutInfo.shouldUseTwoPane(productSupportsSplit: Boolean): Boolean =
-    widthClass != WindowWidthSizeClass.Compact &&
+    windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND) &&
         (!hasSeparatingFold || productSupportsSplit)
 ```
 
@@ -236,6 +239,9 @@ TextField(
 - Are metrics segmented by window class/form factor?
 
 ## Further Reading
+
+- [Android 17 target changes](https://developer.android.com/about/versions/17/behavior-changes-17) — large-display behavior.
+- [Android 16 target changes](https://developer.android.com/about/versions/16/behavior-changes-16) — original large-display enforcement and exemptions.
 
 - [Android Developers: Get started with adaptive apps](https://developer.android.com/develop/ui/compose/layouts/adaptive)
 - [Android Developers: Window size classes](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)

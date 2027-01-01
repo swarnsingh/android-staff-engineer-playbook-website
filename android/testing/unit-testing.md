@@ -6,6 +6,8 @@
 
 ## The Test Pyramid (Android Edition)
 
+For existing Test Lab journeys, see the [device-test migration guidance](../../release-engineering/ci-cd-for-mobile.md#7-ui-tests-on-firebase-test-lab).
+
 ```mermaid
 flowchart BT
     Unit["Many unit tests<br/>pure JVM, fast, narrow"]
@@ -78,7 +80,9 @@ The 80/20: 80% of bugs are caught by 20% of the tests, and that 20% is the fast,
 
 ---
 
-## JUnit 5 Setup
+## JUnit Jupiter Setup
+
+[JUnit 6](https://junit.org/) is the current generation and requires Java 17 or later at runtime (Kotlin 2.1+ for Kotlin-based tests). Its Platform and Jupiter APIs build on JUnit 5. The catalog below intentionally preserves a JUnit 5.10.2 teaching baseline for older compatible toolchains; use a verified JUnit 6 BOM for new JVM test suites, and do not infer Android instrumentation-test compatibility from JVM support.
 
 ```kotlin
 // libs.versions.toml
@@ -116,7 +120,7 @@ Why JUnit 5 over JUnit 4:
 - Lifecycle extensions (richer than `@Rule`).
 - Lambda-based assertions.
 
-If your project still uses JUnit 4, migration is straightforward but optional. Most new projects start on 5.
+If your project still uses JUnit 4, migrate JVM tests when the runner, dependencies and extension compatibility justify it.
 
 ---
 

@@ -4,7 +4,7 @@
 
 This is the sibling of [Payment Flow (Card Checkout)](payment-flow.md), and the first thing to establish is that they are different systems. In card checkout you own the PSP relationship, the idempotency keys, and the state machine. With Play Billing, **Google owns the payment and the renewal state machine; you own entitlement**. Your design problem is synchronizing your entitlement database with a state machine you don't control, through two channels (client library and server notifications) that can each lag or lie.
 
-Version context (verify before an interview — this moves): Play Billing Library 9.1.0 is current as of June 2026; Play requires **PBL 8+ for all new apps and updates from August 31, 2026** (extension to November 1, 2026). That deadline is a publishing gate, not a runtime kill switch — shipped binaries keep transacting.
+Version context (verify before an interview — this moves): Play Billing Library 9.2.1 is current as of December 2026. PBL 8+ has been required for new apps and updates since August 31, 2026; the next gate is **PBL 9+ from August 31, 2027** (approved extension to November 1, 2027). This is a publishing gate, not a runtime kill switch for already published binaries.
 
 ---
 
@@ -25,7 +25,7 @@ Version context (verify before an interview — this moves): Play Billing Librar
 ### Out of Scope (defended)
 
 - Card checkout for physical goods — Play Billing is the default for digital in-app goods and isn't for physical ones; that flow is [Payment Flow](payment-flow.md).
-- Alternative/external billing programs (PBL 8.2/8.3 added `enableBillingProgram` APIs for external payments, and [Play's billing choice program](https://android-developers.googleblog.com/2026/06/play-expanded-billing.html) now covers the US, UK and EEA) — mention they exist and that the rule depends on region and current Play policy; don't design them.
+- Alternative billing and external links depend on the user market and current Play policy. Check [Play's market availability and enrollment table](https://support.google.com/googleplay/android-developer/answer/17161464#user_market_availability) for rollout dates and enrollment options. EEA external web links use the existing external offers program. The US has separate alternative billing and external content links programs. Play Billing Library 8.2 added `enableBillingProgram` for external content links and external offers, and 8.3 added support for external payments.
 - Paywall/pricing experimentation — that's [Experimentation Platform](experimentation-platform.md).
 
 ---
@@ -166,4 +166,5 @@ Staff-level defaults across products: **upgrades charge-prorated or time-prorate
 - [Subscription lifecycle](https://developer.android.com/google/play/billing/lifecycle/subscriptions) — states, notifications, restore vs resubscribe
 - [Subscriptions: base plans, offers, replacement modes](https://developer.android.com/google/play/billing/subscriptions)
 - [Billing Library release notes](https://developer.android.com/google/play/billing/release-notes) — current version and API changes
-- [Billing Library version deprecation](https://developer.android.com/google/play/billing/deprecation-faq) — the PBL 8+ deadline mechanics
+- [Play billing choice enrollment](https://support.google.com/googleplay/android-developer/answer/17161464) — market availability and regional enrollment options
+- [Billing Library version deprecation](https://developer.android.com/google/play/billing/deprecation-faq) — version-specific publishing deadline and extension mechanics

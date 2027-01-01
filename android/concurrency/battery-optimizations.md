@@ -45,12 +45,12 @@ When the device enters Deep Doze:
 - Sync adapters and `JobScheduler` (`WorkManager`) jobs are deferred.
 
 ### 2. App Standby Buckets
-The OS uses Machine Learning to place your app into one of five buckets:
-1.  **Active:** App is currently open, or was just open. No restrictions.
-2.  **Working Set:** App runs often (e.g., a social media app checked daily). Mild restrictions. Jobs run every few hours.
-3.  **Frequent:** App used regularly, but not every day (e.g., a workout tracking app). Jobs deferred for 8+ hours.
-4.  **Rare:** App rarely used (e.g., a hotel booking app). Strict restrictions. No internet access allowed in the background. Jobs deferred for 24+ hours.
-5. **Restricted:** Background jobs and alarms are tightly limited under documented conditions and exemptions, rather than completely prohibited.
+Android assigns an app to a standby bucket based on usage and other signals. The following ordinary JobScheduler runtime quotas illustrate the current documented limits on Android 16+, not fixed delays or guarantees. Device/app state (such as charging or visible activity) can supersede them; expedited jobs and alarms have separate limits.
+1.  **Active:** Recently used; up to 20 minutes of regular jobs per rolling hour (Android 16+; previously unlimited by bucket).
+2.  **Working Set:** Often used; up to 10 minutes of regular jobs per rolling four hours.
+3.  **Frequent:** Regularly used; up to 10 minutes of regular jobs per rolling 12 hours.
+4.  **Rare:** Rarely used; up to 10 minutes of regular jobs per rolling 24 hours and background network access disabled under bucket restrictions.
+5. **Restricted:** Typically one regular job session per day of up to 10 minutes; alarms and network access also tightly limited under documented conditions and exemptions.
 
 ## Architecture
 
@@ -86,7 +86,7 @@ The only way to pierce through Doze Mode is to send an FCM message from your bac
 // FCM Payload from your Backend
 {
   "message": {
-    "token": "device_token_xyz",
+    "fid": "<registered-fid>",
     "data": {
       "chat_id": "12345"
     },
@@ -96,6 +96,8 @@ The only way to pierce through Doze Mode is to send an FCM message from your bac
   }
 }
 ```
+
+This example uses the current registered Firebase Installation ID target. Older app versions can still use legacy registration tokens during migration; see [FCM installation registration](../../mobile-system-design/push-notifications.md#fcm-installation-registration).
 
 When the Android OS receives a High Priority FCM message during Doze:
 1. It temporarily grants your app network access.
@@ -128,13 +130,13 @@ If you are building an Alarm Clock or a Calendar reminder app, you need an alarm
   ```
   *(Fix: Always use a `finally` block to release wakelocks, or vastly prefer `WorkManager` which handles wakelocks automatically).*
 - **Testing in a Vacuum:**
-  A developer writes a daily sync job using `WorkManager`. They test it. It works. They ship it. In production, the sync never happens. Why? Because on the developer's phone, the app was in the "Active" bucket. In production, users haven't opened the app in a week, so it's in the "Rare" bucket, and the OS defers the job indefinitely.
+  A developer writes a daily sync job using `WorkManager`. They test it. It works. They ship it. In production, the sync never happens. Why? Because on the developer's phone, the app was in the "Active" bucket. In production, users haven't opened the app in a week, so it's in the "Rare" bucket, and the OS can sharply limit job runtime and background network access.
   *(Fix: Test App Standby Buckets using ADB commands: `adb shell am set-standby-bucket <package> rare`).*
 
 ## Staff Engineer Thinking
 
 1.  **Embrace Deferral:** I actively look for code that tries to fight the OS. If a developer uses `AlarmManager` to sync analytics data, I reject the PR. I enforce the rule: "If it's not a chat message or a literal alarm clock, it goes into `WorkManager`."
-2.  **Quota Management:** I check if the team understands FCM limits. You cannot send 500 High-Priority FCM messages a day just to sync background data. You will exhaust your App Standby quota, and the OS will shadow-ban your notifications. High Priority is for user-facing alerts *only*.
+2.  **Quota Management:** I check if the team understands FCM limits. Avoid using high-priority FCM simply to trigger silent background sync. Since Android 13, the standby bucket no longer sets high-priority FCM quotas. FCM can downgrade high-priority messages when they consistently do not produce user-visible notifications. High priority is for urgent, user-visible alerts; not silent syncing.
 3.  **Observability under Doze:** When debugging why a push notification "arrived late," I immediately check the `adb shell dumpsys deviceidle` logs. 99% of the time, the network request wasn't slow; the OS intentionally held the message hostage because the device was Dozing.
 
 ## Common Misconceptions
@@ -162,7 +164,7 @@ If you are building an Alarm Clock or a Calendar reminder app, you need an alarm
 2. **Explain what a "Maintenance Window" is and why it is critical for battery conservation.**
    It's a brief period during Doze Mode where the OS wakes up to allow all deferred jobs, syncs, and alarms from all apps to run simultaneously in a batched manner, maximizing battery efficiency.
 3. **If your app is in the "Rare" App Standby Bucket, how does that affect the execution frequency of your `WorkManager` jobs?**
-   It places severe restrictions on the app, preventing background internet access and deferring `WorkManager` jobs for 24+ hours at a time.
+   Under bucket limits, background network access is disabled and ordinary jobs may have only 10 minutes of runtime in a rolling 24-hour period; actual scheduling depends on app/device state and constraints.
 4. **Why did Google restrict the use of the `SCHEDULE_EXACT_ALARM` permission in Android 14?**
    Exact alarms are intended for user-facing actions needing precise timing. Android 14 changes default granting for SCHEDULE_EXACT_ALARM on most new installs targeting Android 13+. The separate USE_EXACT_ALARM permission has restricted qualifying use cases. Request only the permission appropriate to the product and handle unavailable exact-alarm capability.
 5. **If you send a High-Priority FCM message to wake up a Dozing device, what specific action must your app take to prevent being penalized by the OS?**
@@ -176,7 +178,7 @@ If you are building an Alarm Clock or a Calendar reminder app, you need an alarm
 9. **If your Foreground Service is running and the user leaves their phone unplugged and stationary on a desk overnight, what will happen to the Service's network access?**
    The foreground service does not guarantee process survival. For non-exempt work, Doze restricts network access and other resources; check the documented exemption and actual device state rather than assuming the notification keeps networking available.
 10. **Describe the architectural tradeoff between using standard FCM "Normal" priority versus "High" priority for a background data sync.**
-    High Priority pierces Doze but burns quota and mandates a user notification. Normal Priority respects Doze Mode and is delayed to maintenance windows, which is appropriate for silent data syncs.
+    High priority can wake a sleeping device but should be reserved for urgent, user-visible notifications; FCM can downgrade abusive usage. Normal priority may be deferred during Doze and is appropriate for silent refresh signals.
 
 ## Further Reading
 
@@ -192,3 +194,5 @@ If you are building an Alarm Clock or a Calendar reminder app, you need an alarm
 - [Primary documentation or owning implementation](https://developer.android.com/topic/performance/appstandby#restricted-bucket)
 - [Primary documentation or owning implementation](https://firebase.google.com/docs/cloud-messaging/android-message-priority#message-processing)
 - [Primary documentation or owning implementation](https://kotlinlang.org/docs/exceptions.html#the-finally-block)
+- [Power management resource limits](https://developer.android.com/topic/performance/power/power-details)
+- [FCM Android message priority](https://firebase.google.com/docs/cloud-messaging/android/message-priority)

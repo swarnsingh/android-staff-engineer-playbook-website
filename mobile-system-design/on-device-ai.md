@@ -2,7 +2,7 @@
 
 **The prompt:** "Design an AI-powered feature for our Android app — say, message summarization or a smart-reply composer. Decide what runs on device, what runs in the cloud, and how the system degrades across our device fleet."
 
-This is the newest entry in the platform/SDK design cluster, and the one where the ground moves fastest. Everything below reflects the platform as of mid-2026; re-verify API status before an interview or a design review, because the GenAI APIs are still graduating from Beta.
+This is the newest entry in the platform/SDK design cluster, and the one where the ground moves fastest. API status below is checked as of December 2026; re-verify before an interview or a design review because these APIs and device support evolve independently.
 
 ---
 
@@ -40,8 +40,8 @@ This is the deep-dive interviewers want. The honest answer is a routing decision
 | Cost at scale | Zero marginal cost per inference, subject to AICore's per-app quotas | Zero marginal cost; you pay for delivery and validation | Per-token billing × DAU — this is what kills naive designs |
 | Capability | Small model; short-context tasks: summarize, rewrite, proofread, describe | Whatever you ship and can fit: classification, ranking, embedding, vision, small generation | Frontier models; long context, complex reasoning, tools |
 | Fleet coverage | Supported devices only (see §4), flagship-skewed | Depends on your model size and backend; CPU runs broadly, while GPU and NPU vary. LiteRT's minimum is Android 7.0 | Every device with a network connection |
-| Update cadence | Model updated by the platform — you don't control the version | You select, version, deliver and validate it | You pin the model version server-side |
-| Background use | Top foreground app only | Your choice, within normal background limits | Your choice |
+| Update cadence | Platform manages model updates; direct model access supports selecting stable (default) or preview release stage, not pinning an exact version | You select, version, deliver and validate it | You pin the model version server-side |
+| Background use | Interactive APIs are foreground-oriented; Embeddings supports background batch workloads | Your choice, within normal background limits | Your choice |
 
 **Staff-level framing:** choose on-device when the task is small, private, and frequent; choose cloud when the task is large, rare, or needs frontier capability; and design the *hybrid router* so the product behaves acceptably in all four quadrants (supported/unsupported device × online/offline).
 
@@ -74,12 +74,12 @@ The **InferenceRouter** is the piece you own. It is a policy engine, not a conve
 Three layers, and interviewers probe whether you know which one you program against:
 
 1. **Gemini Nano** — the foundation model itself. You never touch it directly.
-2. **AICore** — the Android *system service* that hosts Gemini Nano: it manages model distribution and updates, runs inference with hardware acceleration, and applies platform safety filters. It follows Private Compute Core principles — restricted package binding, indirect internet access through Private Compute Services, and no persistence of inputs/outputs after processing. Because AICore owns the model, **you don't pick the model version**; the platform updates it under you. Design your prompts and evals to tolerate that.
-3. **ML Kit GenAI APIs** — the developer surface. As of mid-2026: **Summarization, Proofreading, Rewriting, Image Description, and direct model access are Beta.** Speech Recognition, Speech Translation, Text to Speech and agentic workflows are Alpha, and Embeddings is in Preview. The task-specific APIs are tuned and safety-evaluated for their narrow job. Direct model access gives you custom prompting through `GenerativeModel`; the documentation path and the `genai-prompt` artifact still say "prompt". Its sub-features mature separately: structured output is Alpha and prefix caching is Experimental. Link the [status list](https://developers.google.com/ml-kit/genai) in your design rather than copying it, because it changes.
+2. **AICore** — the Android *system service* that hosts Gemini Nano: it manages model distribution and updates, runs inference with hardware acceleration, and applies platform safety filters. It follows Private Compute Core principles — restricted package binding, indirect internet access through Private Compute Services, and no persistence of inputs/outputs after processing. AICore owns exact model versions and updates. Direct model access lets you choose the stable (default) or preview `ModelReleaseStage`; that is not a guarantee of a particular model version. Design prompts and evaluations to tolerate updates.
+3. **ML Kit GenAI APIs** — the developer surface. Direct model access (the Prompt API, `genai-prompt`) reached stable `1.0.0` on December 8, 2026. Summarization, Proofreading, Rewriting, Image Description and Speech Recognition remain Beta; Speech Translation, Text to Speech, agent and Embeddings artifacts are Alpha. The task-specific APIs are tuned for their narrow job. Direct model access gives you custom prompting through `GenerativeModel`; related features have independent maturity. Check the [status list](https://developers.google.com/ml-kit/genai) and [release notes](https://developers.google.com/ml-kit/release-notes) before committing to an API or capability.
 
 **Fleet reality:** GenAI APIs run on optimized Qualcomm Snapdragon, MediaTek Dimensity, and Google Tensor platforms, on mostly recent flagships. Device support differs by feature: direct model access is listed by Gemini Nano version, and the task-specific APIs have their own list, so check the [current lists](https://developers.google.com/ml-kit/genai) for the feature you use. That is a minority of a global fleet. **Never gate a core flow on Gemini Nano availability.**
 
-**Custom models — LiteRT:** when the task is classification, ranking, embedding, or vision rather than generation, ship your own model with **LiteRT** (the renamed TensorFlow Lite; same `.tflite` format, converts from TensorFlow, PyTorch, and JAX). The newer **CompiledModel API** (LiteRT Next) adds automated accelerator selection across GPU and NPU (Qualcomm, MediaTek, Samsung, Google Tensor) and async execution; the classic Interpreter API remains, including via the Google Play services runtime so you don't bundle the engine in your APK.
+**Custom models — LiteRT:** when the task is classification, ranking, embedding, or vision rather than generation, ship your own model with **LiteRT** (the renamed TensorFlow Lite; same `.tflite` format, converts from TensorFlow, PyTorch, and JAX). The newer **CompiledModel API** (LiteRT Next) adds automated accelerator selection across GPU and NPU (Qualcomm, MediaTek, Samsung, Google Tensor) and async execution; the classic Interpreter API remains. [LiteRT in Google Play services](https://developers.googleblog.com/en/smaller-apps-and-faster-gpu-inference-with-litert-in-google-play-services/) also exposes the newer CompiledModel path via `com.google.android.gms:play-services-litert`, reducing the bundled runtime footprint. [LiteRT-LM](https://developers.google.com/edge/litert-lm/overview) adds an inference stack for supported generative language models; choose the runtime and model independently and validate device/accelerator coverage.
 
 ### Capability detection & model download
 
@@ -98,6 +98,10 @@ when (summarizer.checkFeatureStatus().await()) {
 Treat the model download like a dynamic-feature download: it may be hundreds of MB fleet-wide (AICore shares it across apps, but first use on a device can still trigger it), so trigger it opportunistically, not on the critical path of a tap.
 
 ---
+
+### AppFunctions: expose app capabilities, not arbitrary agent access
+
+Android's [AppFunctions integration](https://developer.android.com/ai/appfunctions/add-appfunctions) exposes structured app operations to supported system assistants/agents without requiring them to drive the app's UI. Jetpack AppFunctions 1.0.0 is Stable (November 18, 2026); the 1.1 line is Alpha, according to the [AndroidX release notes](https://developer.android.com/jetpack/androidx/releases/appfunctions). The getting-started guide still illustrates rc01 and specifies compileSdk 37+ and AGP 9.1+; verify the selected artifact and toolchain. Declare typed, discoverable functions using the documented annotations and KSP compiler; feature-gate unsupported devices. This is a capability interface, not another inference runtime or a blanket permission to execute transactions. Apply authentication, per-operation authorization, idempotency and argument validation inside the function; confirm sensitive actions with the user as appropriate and safely handle cancellation or absent capabilities. Keep the normal UI and direct app service contract available independently of the agent.
 
 ## 5. API Contract (hybrid routing)
 
@@ -126,7 +130,7 @@ The router's inputs also include whether the app is in the foreground and whethe
 ## 6. Failure Modes
 
 - **Model not yet downloaded at first use.** Don't spin forever; render the cloud result (if permitted) or a graceful "preparing" state, and prefetch in the background.
-- **App not in the foreground.** GenAI inference is allowed only when the app is the top foreground app. Calls from the background, including from a foreground service, return `BACKGROUND_USE_BLOCKED`, even though status says `AVAILABLE`. So a message-summary worker can't use Nano. Summarize when the user opens the conversation; for `SENSITIVE` data, defer rather than route to the cloud.
+- **App not in the foreground.** Interactive GenAI APIs can be blocked in the background, including when a foreground service runs while the UI is backgrounded (`BACKGROUND_USE_BLOCKED` even if status says `AVAILABLE`). Do not depend on a message-summary worker calling Nano. Embeddings is a distinct API that supports background batch indexing; schedule that work with charging and idle constraints. Summarize when the user opens the conversation; for `SENSITIVE` data, defer rather than route to the cloud.
 - **AICore quota.** Too many requests in a short time return `BUSY`, so retry with exponential backoff. Exceeding a long-duration quota returns `PER_APP_BATTERY_USE_QUOTA_EXCEEDED`, which backoff won't fix, so fall back or wait.
 - **On-device output quality miss.** Nano-class models fail on long inputs and nuanced instructions. Constrain tasks (chunk long conversations before summarizing), and keep a golden-set eval you re-run when AICore ships a new model version — the platform updates the model without telling your release train.
 - **Safety filter rejection.** AICore applies its own safety evaluation; your request can be refused. Surface a neutral fallback, never a raw error.
@@ -156,7 +160,9 @@ The router's inputs also include whether the app is in the foreground and whethe
 
 ## 10. Further Reading
 
+- [ML Kit release notes](https://developers.google.com/ml-kit/release-notes) — artifact-specific maturity and release dates.
+
 - [Gemini Nano on Android](https://developer.android.com/ai/gemini-nano) — AICore architecture and access paths
-- [ML Kit GenAI APIs](https://developers.google.com/ml-kit/genai) — API list, Beta/Alpha status, supported devices
+- [ML Kit GenAI APIs](https://developers.google.com/ml-kit/genai) — API list, maturity and supported devices
 - [LiteRT](https://developers.google.com/edge/litert) — custom-model deployment, CompiledModel API, NPU/GPU acceleration
 - [Firebase AI Logic](https://firebase.google.com/docs/ai-logic) — cloud Gemini access from mobile clients

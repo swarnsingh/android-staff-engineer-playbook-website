@@ -6,7 +6,7 @@ Attestation supplies evidence for a server risk decision. It does not prove that
 
 ## Play Integrity: Standard and Classic
 
-Use the current setup guide for the library dependency; it currently specifies `com.google.android.play:integrity:1.6.0`. Standard requests suit most integrations: prepare a provider, request a token with a `requestHash` bound to the action, then decode/verify it on the backend. Classic requests use a nonce and are intended for less frequent, high-value checks. They are not a paid “Premium” tier.
+Use the current setup guide for the library dependency; it currently specifies `com.google.android.play:integrity:1.7.0`. Standard requests suit most integrations: prepare a provider, request a token with a `requestHash` bound to the action, then decode/verify it on the backend. Classic requests use a nonce and are intended for less frequent, high-value checks. They are not a paid “Premium” tier.
 
 ### Standard Request Walkthrough
 

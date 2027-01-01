@@ -110,6 +110,8 @@ This affects semantics as well as size:
 - Browser/Wasm deployments may need an additional time-zone dependency or a product constraint.
 - `kotlin.time.Instant`/`Clock` now cover use cases that older guidance assigned entirely to `kotlinx-datetime`; calendar and time-zone operations remain a separate concern.
 
+In [kotlinx-datetime 0.9](https://github.com/Kotlin/kotlinx-datetime/releases), `TimeZone.of(id)` and `TimeZone.currentSystemDefault()` are deprecated. Use `TimeZoneContext.System.get(id)` and `TimeZoneContext.System.currentTimeZone()` respectively for the system data context, or choose an explicit/injected time-zone context where deterministic rules are needed. Preserve time-zone and clock semantics in tests rather than just renaming functions.
+
 Measure the linked, stripped, architecture-thinned app artifact before and after a dependency change. An uncompressed KLIB or XCFramework directory does not represent App Store download size, and a guessed time-zone-database number is not evidence.
 
 ## A Staff-Level Dependency Evaluation
@@ -217,4 +219,4 @@ Do not add a fake no-op merely to make compilation green when the capability is 
 - [DataStore for KMP](https://developer.android.com/kotlin/multiplatform/datastore) — Current KMP storage support and platform construction.
 - [Coil 3 multiplatform migration](https://coil-kt.github.io/coil/upgrading_to_coil3/) — Supported targets and platform-specific components.
 - [OkHttp project requirements](https://github.com/square/okhttp#requirements) — Current documented runtime targets.
-- [`kotlinx-datetime` system time-zone behavior](https://kotlinlang.org/api/kotlinx-datetime/kotlinx-datetime/kotlinx.datetime/-time-zone/-companion/current-system-default.html) — Platform-specific lookup semantics.
+- [`kotlinx-datetime` system time-zone behavior](https://kotlinlang.org/api/kotlinx-datetime/kotlinx-datetime/kotlinx.datetime/-time-zone-context/-system/current-time-zone.html) — Platform-specific lookup semantics.

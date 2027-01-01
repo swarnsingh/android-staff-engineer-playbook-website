@@ -114,7 +114,7 @@ The socket carries active-session events, REST recovers history, and FCM wakes o
 ### Push payload (FCM data message)
 ```json
 { "message": {
-    "token": "…",
+    "fid": "<registered-fid>",
     "android": { "priority": "high" },
     "data": { "recipientId": "u_42", "clientId": "c41…uuid", "serverId": "m_992", "convId": "c_42",
               "senderId": "u_7", "senderName": "Sam", "text": "yo", "sentAt": "1750000000400" }
@@ -130,6 +130,8 @@ The socket carries active-session events, REST recovers history, and FCM wakes o
 
 ## 5. Mobile App Architecture (~10 min)
 
+The illustrative stack uses Room 2.x; evaluate stable Room 3 for new development, including driver/transaction and SDK integration changes. [Room version guidance](../android/data-and-di/room.md#overview).
+
 ### Module structure (multi-module Gradle, Kotlin 2.x + K2)
 
 ```
@@ -138,7 +140,7 @@ The socket carries active-session events, REST recovers history, and FCM wakes o
 :feature:chat              ← single conversation screen
 :feature:media-preview     ← image viewer
 :core:network              ← Ktor 3 (or OkHttp+Retrofit) + WebSocket
-:core:database             ← Room 2.7+, SQLCipher
+:core:database             ← Room (2.x baseline), SQLCipher
 :core:notifications        ← FCM + MessagingStyle
 :core:work                 ← WorkManager workers
 :core:design-system        ← Compose theme, primitives
@@ -209,7 +211,7 @@ data class MessageEntity(
 
 One signed-in account at a time, one database. Three tables total: `conversations`, `messages`, `outbox` (one row per PENDING message, with `firstAttemptedAt` and `attempts`, for the worker). One DAO each. Incoming rows use the sender's `clientId`. SQLite treats NULLs as distinct in a unique index, so any number of unacked rows can share a null `serverId`. Migrations are exhaustive — never `fallbackToDestructiveMigration` in production.
 
-**Sign-out.** Everything local is this account's, so nothing may reach the next one: pending messages must not go out under a new token, and old conversations must not render. Sign-out records a `signingOut` flag first, then closes the socket, cancels outbox work, calls `FirebaseMessaging.deleteToken()`, clears notifications and Coil's memory and disk caches, and deletes the database and its wrapped passphrase. The flag lets the next launch finish the wipe if the process dies partway. Queued messages are lost, so warn first if any are pending. A push already in flight can still arrive, so `onMessageReceived` drops one whose `recipientId` isn't the signed-in account.
+**Sign-out.** Everything local is this account's, so nothing may reach the next one: pending messages must not go out under a new token, and old conversations must not render. Sign-out records a `signingOut` flag first, then closes the socket, cancels outbox work, removes the backend account-to-FCM-installation association (and unregisters messaging if all push reception must stop; see [FCM registration](push-notifications.md#fcm-installation-registration)), clears notifications and Coil's memory and disk caches, and deletes the database and its wrapped passphrase. The flag lets the next launch finish the wipe if the process dies partway. Queued messages are lost, so warn first if any are pending. A push already in flight can still arrive, so `onMessageReceived` drops one whose `recipientId` isn't the signed-in account.
 
 **Encryption.** When the threat model requires database encryption, Room is opened through a reviewed SQLCipher integration; a random passphrase is wrapped by a direct Android Keystore key and the versioned ciphertext is stored in app-private storage. StrongBox is requested only under an explicit fallback policy.
 

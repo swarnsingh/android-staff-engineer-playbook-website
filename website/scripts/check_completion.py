@@ -118,9 +118,9 @@ def check(source_root=None):
  topic_pairs=[c for p in browser['pages'] if audit_tree(p['href'])=='career' for v in p['preservation']['views'] for c in v.get('pairChecks',[])]
  assert len(topic_pairs)==40 and all(c['ok'] for c in topic_pairs), 'Career original Q&A pairing failed'
  topic_pairs=[c for p in browser['pages'] if audit_tree(p['href'])=='leadership' for v in p['preservation']['views'] for c in v.get('pairChecks',[])]
- assert len(topic_pairs)==40 and all(c['ok'] for c in topic_pairs), 'Leadership original Q&A pairing failed'
+ assert len(topic_pairs)==46 and all(c['ok'] for c in topic_pairs), 'Leadership original Q&A pairing failed'
  # Kotlin/Android and Fundamentals counts are fixed; newer trees add pairs that must all pass.
- assert len(core_pairs)==928 and len(fundamentals_pairs)==130 and all(c['ok'] for c in pairs),'Question/answer pairing failed'
+ assert len(core_pairs)==932 and len(fundamentals_pairs)==130 and all(c['ok'] for c in pairs),'Question/answer pairing failed'
  kotlin=json.loads((ux/'kotlin-validation.json').read_text())
  assert kotlin['status']=='passed' and kotlin['checks']['assertions']==27
  assert kotlin['fixture_sha256']==digest((ROOT/'website/tests/FundamentalsRegression.kt').read_text())

@@ -154,7 +154,7 @@ Apollo Kotlin can generate operation manifests/identifiers as part of its Gradle
 
 ### Apollo Normalized Cache (client side)
 
-Where REST has HTTP caching, Apollo has a **normalized cache** on the client:
+Where REST has HTTP caching, Apollo has a **normalized cache** on the client. The following v4-style example illustrates the concept; the separately versioned current artifacts and database migration are covered in [Android GraphQL](../android/networking-and-security/graphql.md#production-example):
 
 ```kotlin
 val apolloClient = ApolloClient.Builder()

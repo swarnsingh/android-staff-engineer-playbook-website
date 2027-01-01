@@ -112,6 +112,8 @@ Send this at normal priority: FCM's guidance puts keeping the UI in sync there, 
 
 ## 5. Mobile App Architecture (~10 min)
 
+The illustrative stack uses Room 2.x; evaluate stable Room 3 for new development, including driver/transaction and SDK integration changes. [Room version guidance](../android/data-and-di/room.md#overview).
+
 ### Module structure
 
 ```
@@ -119,7 +121,7 @@ Send this at normal priority: FCM's guidance puts keeping the UI in sync there, 
 :feature:feed              ← list screen
 :feature:post-detail
 :core:network              ← Ktor 3 / OkHttp + Retrofit
-:core:database             ← Room 2.7+, Paging 3 LOCAL store
+:core:database             ← Room (2.x baseline), Paging 3 LOCAL store
 :core:media                ← Coil 3, Media3 (ExoPlayer)
 :core:work                 ← engagement Outbox worker
 :domain:feed

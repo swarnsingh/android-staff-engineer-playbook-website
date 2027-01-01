@@ -100,7 +100,7 @@ val (a, b) = Point(3, 4)
 // → val a = point.component1(); val b = point.component2()
 ```
 
-Position-based, **not** name-based. We'll see why this matters.
+The traditional `val (a, b)` syntax remains position-based by default. Since [Kotlin 2.5](../version-updates/kotlin-2-5-update.md), stable name-based destructuring in `only-syntax` mode also supports `(val y, val x) = Point(3, 4)`, binding to properties by name rather than `componentN()` order. It does not retroactively fix old positional call sites.
 
 ### `toString`
 
@@ -207,7 +207,7 @@ val (lng, lat) = getLocation()   // ← named lng first by mistake
 // component1() = lat, but we assigned it to a variable named `lng`
 ```
 
-Destructuring is **positional**, not nominal. Compiler doesn't care what you name the variables. With same-typed fields, this is a silent disaster. **Fix:** access properties by name (`val loc = getLocation(); loc.lat, loc.lng`) when fields share types.
+In Kotlin 2.5's default `only-syntax` mode, the short form `val (lng, lat)` binds by position. Same-typed fields can swap values without a type error. Use explicit name-based destructuring `(val lng, val lat) = getLocation()` in Kotlin 2.5, or access the properties directly.
 
 ### 6. Massive `copy()` in a hot path
 
@@ -421,7 +421,7 @@ If `ProductRow` is in a `LazyColumn`, stable params + stable lambda `onAdd` let 
 | Unexpected recomposition work | State invalidation or changed parameters; inspect compiler/runtime evidence | Verify skipping mode and immutable contracts before adding annotations |
 | `LazyColumn` doesn't animate item moves | Items don't have stable identity for `key` | Provide `key = { it.id }` |
 | Memory leak: items pile up in cart list across copies | Shared `MutableList` inside data class | Switch to `List<T>`; use `+ element` |
-| Two same-typed fields silently swapped after refactor | Destructuring is positional | Access properties by name; do not rely on a universal compiler warning |
+| Two same-typed fields silently swapped after refactor | Positional destructuring binds by component order | Use explicit name-based destructuring in Kotlin 2.5 or access properties directly |
 | `User(id=1) != User(id=1)` after JSON parse | Body property holding extra state | All identity props in primary constructor |
 | `NoSuchMethodError` after library upgrade | A constructor/copy signature changed | Preserve existing binary signatures; defaults alone do not preserve `copy` ABI |
 | Logs spam `User(id=…, name=…, email=…, …)` with PII | `toString` includes sensitive fields | Override `toString` manually to redact sensitive fields; no standard annotation changes the generated `toString` |
@@ -479,7 +479,7 @@ When reviewing a data class PR, I check for:
 3. **Why does putting a `ByteArray` in a data class break structural equality?**
    The generated `equals` method simply calls `.equals()` on every property. For arrays on the JVM, `.equals()` compares memory references, not contents. Thus, two `Payload` instances with identical `ByteArray` contents will have different references and evaluate to `false` when compared.
 4. **Walk through the silent bug when destructuring `data class LatLng(val lat: Double, val lng: Double)` as `val (lng, lat) = location`.**
-   Destructuring in Kotlin is positional, bound to `component1()` and `component2()`. The compiler assigns `lat` (component 1) to the first variable declared (named `lng`), and `lng` (component 2) to the second variable (named `lat`). Because both are `Double`, it compiles perfectly, but the values are silently swapped, causing logic errors.
+   This traditional destructuring declaration is positional, bound to `component1()` and `component2()`, including in Kotlin 2.5 default mode. The compiler assigns `lat` (component 1) to the first variable declared (named `lng`), and `lng` (component 2) to the second variable (named `lat`). Because both are `Double`, it compiles, but the values are silently swapped, causing logic errors. In Kotlin 2.5, `(val lng, val lat) = location` explicitly selects properties by name instead.
 5. **What happens to Compose recomposition if your `UiState` data class contains a `List<Item>` and you don't annotate it `@Immutable`?**
    Kotlin `List` is generally inferred unstable because the interface does not guarantee immutability. Strong skipping can still skip restartable composables when the unstable instance is unchanged; without strong skipping, unstable parameters restrict skipping. `@Immutable` is a contract, not a universal fix.
 6. **Why is using `var` inside a data class an architectural smell that breaks `HashMap`?**

@@ -13,7 +13,7 @@ Kotlin is not "an Android language." It is a **frontend language with pluggable 
 | Kotlin/JVM | `.class` bytecode in `.jar` | JVM (Android ART, server JVMs) | Android apps, Spring servers |
 | Kotlin/Native | LLVM-based native binary | Kotlin/Native runtime and garbage collector; no JVM | iOS, macOS, Linux, Windows |
 | Kotlin/JS | JavaScript source | Browser V8 / Node.js | Web frontends |
-| Kotlin/Wasm | WebAssembly binary | Browser or WASI runtime | Web and WASI targets; verify current target stability |
+| Kotlin/Wasm | WebAssembly binary | Browser or WASI runtime | Web and WASI targets; Kotlin/Wasm Stable in 2.5 (JS interop, Component Model and WasmImport/Export remain evolving) |
 
 When you write KMP code in `commonMain`, the compiler validates it against common Kotlin APIs and the multiplatform dependencies declared for that source set — no `java.io.File`, `android.content.Context`, or `platform.Foundation.NSURL`. Those APIs belong in compatible platform-specific source sets.
 
@@ -30,7 +30,7 @@ flowchart LR
     framework --> iosApp["iOS app<br/>SwiftUI, UIKit, or shared Compose UI"]
 ```
 
-For iOS, Kotlin/Native produces native code plus the Kotlin/Native runtime. Swift normally consumes that code through the default Objective-C export path; Kotlin 2.4 also offers an **Alpha** Swift export path. Calls do cross a language interoperability boundary, even though they do not require a JavaScript/JSON bridge. Treat generated Swift API shape, ownership, exceptions, and concurrency as architecture concerns rather than claiming interop is cost-free.
+For iOS, Kotlin/Native produces native code plus the Kotlin/Native runtime. Swift normally consumes that code through the default Objective-C export path; Kotlin 2.5 also offers a **Beta** Swift export path. Calls do cross a language interoperability boundary, even though they do not require a JavaScript/JSON bridge. Treat generated Swift API shape, ownership, exceptions, and concurrency as architecture concerns rather than claiming interop is cost-free.
 
 ---
 
@@ -170,7 +170,7 @@ Do not translate that diagram into “`commonMain` is analyzed exactly once rega
 
 Before Swift export, generated Apple frameworks exposed Kotlin to Swift indirectly through Objective-C headers. That mapping cannot express every Kotlin or Swift feature: for example, sealed hierarchies are not exhaustive Swift enums, Objective-C generics lose information, and suspending/Flow APIs need careful lifecycle integration.
 
-K2's architecture enables Kotlin's newer **Swift export** pipeline. In Kotlin 2.4, Swift export is Alpha. Instead of exposing Kotlin only through Objective-C headers, the compiler can generate Swift-facing modules with cleaner package/module structure and better Swift concurrency interop.
+K2's architecture enables Kotlin's newer **Swift export** pipeline. In Kotlin 2.5, Swift export is Beta. Instead of exposing Kotlin only through Objective-C headers, the compiler can generate Swift-facing modules with cleaner package/module structure and better Swift concurrency interop.
 
 What it improves today:
 
@@ -181,7 +181,7 @@ What it improves today:
 - `suspend fun` exports as Swift `async`.
 - `kotlinx.coroutines` Flow exports as Swift `AsyncSequence`.
 
-It is still Alpha and incomplete. Generic type parameters are still erased to upper bounds, cross-language inheritance is unsupported, and teams must review the generated Swift API before treating it as a production contract.
+It is still Beta and incomplete. Generic type parameters are still erased to upper bounds; cross-language inheritance is supported for documented class mappings, and teams must review the generated Swift API before treating it as a production contract.
 
 ---
 
@@ -299,7 +299,7 @@ A declaration being available in `commonMain` does not prove that its scheduling
 - [`build-system-and-source-sets.md`](../tooling/build-system-and-source-sets.md) — The Gradle configuration that defines the source set hierarchy.
 - [`ios-distribution.md`](../tooling/ios-distribution.md) — How the Kotlin/Native output (the `.xcframework`) is consumed by Xcode.
 - [`concurrency-and-memory.md`](../production/concurrency-and-memory.md) — How the JVM GC and the Kotlin/Native GC differ fundamentally.
-- [`swift-interop.md`](../tooling/swift-interop.md) — Objective-C bridge limitations and the Kotlin 2.4 Swift export path.
+- [`swift-interop.md`](../tooling/swift-interop.md) — Objective-C bridge limitations and the Kotlin 2.5 Swift export path.
 - [K2 compiler migration guide](https://kotlinlang.org/docs/k2-compiler-migration-guide.html) — Official K2 architecture, compatibility, and behavior changes.
 - [`expect` and `actual` declarations](https://kotlinlang.org/docs/multiplatform/multiplatform-expect-actual.html) — Supported declaration kinds and matching rules.
 - [Hierarchical project structure](https://kotlinlang.org/docs/multiplatform/multiplatform-hierarchy.html) — Default hierarchy template and custom source-set guidance.

@@ -2,6 +2,8 @@
 
 ## Overview
 
+This digest describes the 2.4.0 release baseline. See the [Kotlin 2.5 digest](kotlin-2-5-update.md) for subsequent stabilization and Swift export changes.
+
 Kotlin 2.4 is important for Android and Kotlin Multiplatform teams because it is not only a language release. It changes the KMP interop story: Swift export is now Alpha, and `kotlinx.coroutines.flow.Flow` can be exported to Swift as `AsyncSequence` out of the box with type information preserved.
 
 For Android-only teams, the release is still relevant because it stabilizes language and standard-library features that affect API design, code generation, annotation processing, and build compatibility.

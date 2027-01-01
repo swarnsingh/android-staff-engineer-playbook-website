@@ -126,6 +126,8 @@ Fixes:
 
 ---
 
+**Android 17 with target API 37+:** runtime mutation of `static final` fields is blocked. Reflection writes throw `IllegalAccessException`; JNI writes to those fields can crash. A keep rule cannot restore this behavior. Replace reflective patching with explicit configuration, dependency injection, or test seams and audit third-party SDKs.
+
 ## Multidex and Splits
 
 Modern ART handles multiple DEX files, but startup still cares about what must be loaded early. Keep cold-start-critical code in the base install path and avoid pushing startup dependencies into optional dynamic features.
@@ -220,6 +222,8 @@ Native library size and ABI coverage should be part of release review.
    Because debug builds hide minification, split constraints, and strict classloading behavior. Testing minified AABs ensures you catch R8 stripping errors, dynamic feature loading crashes, and ABI split issues before production.
 
 ## Further Reading
+
+- [Android 17 target changes](https://developer.android.com/about/versions/17/behavior-changes-17) — static final field enforcement.
 
 - [`art-and-dalvik.md`](art-and-dalvik.md)
 - [`intent-resolution-and-manifest.md`](intent-resolution-and-manifest.md)

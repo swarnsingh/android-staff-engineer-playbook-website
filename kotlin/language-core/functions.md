@@ -84,6 +84,8 @@ val builder: StringBuilder.() -> Unit    // lambda with receiver — see below
 
 `Unit` is Kotlin's `void` — every function returns something, and the "returns nothing" function returns a singleton called `Unit`. `() -> Unit` is the most common type for callbacks.
 
+Kotlin 2.5 stabilizes the [unused return value checker](https://kotlinlang.org/docs/unused-return-value-checker.html): default `check` mode reports ignored results from marked functions rather than every non-Unit call. Mark appropriate own APIs with `@MustUseReturnValues` on a file or class, explicitly declare ignorable results where justified, and audit diagnostics when upgrading a warnings-as-errors build. Calling a pure transformation and forgetting its returned collection is a different intent from invoking a side-effecting callback.
+
 ### 3. Lambdas and trailing-lambda syntax
 
 A lambda is `{ params -> body }`. If the parameter list is one item, you can use the implicit name `it`:

@@ -109,7 +109,7 @@ override fun onReceive(context: Context, intent: Intent) {
 }
 ```
 
-Use `goAsync()` sparingly for small bounded work. For durable work, use WorkManager. For immediate user-visible ongoing work, use a foreground service when allowed.
+The ANR timeout depends on the broadcast priority flag, not whether the receiving app is currently visible: 10 seconds when `FLAG_RECEIVER_FOREGROUND` is set versus 60 seconds otherwise. On Android 14+, these can extend to 10–20 and 60–120 seconds respectively if the app is CPU-starved. For `goAsync()`, the timeout lasts until `PendingResult.finish()`; it is not a new execution budget. Use `goAsync()` sparingly for small bounded work. For durable work, use WorkManager. For immediate user-visible ongoing work, use a foreground service when allowed.
 
 ---
 
@@ -121,7 +121,7 @@ Delivered to receivers without meaningful ordering guarantees. Prefer this for m
 
 ### Ordered Broadcast
 
-Delivered one receiver at a time according to priority. Each receiver may set a result for the next. This creates coupling and latency. Use only when the platform/API requires it.
+Delivered sequentially; each receiver may set a result for the next. Starting with Android 16, priority ordering is guaranteed only among receivers in the same app process, not across processes. This creates coupling and latency. Use only when the platform/API requires it.
 
 ### Sticky Broadcast
 
@@ -205,6 +205,10 @@ Do not build sync solely around connectivity broadcasts. Treat connectivity as a
 
 ---
 
+### SMS OTP delivery
+
+**OTP delivery on Android 17:** The existing three-hour delay for SMS Retriever hash messages extends to WebOTP-formatted messages regardless of the receiving app's target SDK. The intended app can still receive its message. For apps targeting API 37+, protections also extend to standard OTP SMS outside those formats. During the delay, Android withholds `SMS_RECEIVED_ACTION` and filters SMS provider queries for apps subject to the restriction. Certain role holders and companion apps are exempt. Use SMS Retriever or SMS User Consent for verification. [Android 17 all-app changes](https://developer.android.com/about/versions/17/behavior-changes-all)
+
 ## Failure Modes
 
 | Failure | Cause | Fix |
@@ -256,12 +260,21 @@ Do not build sync solely around connectivity broadcasts. Treat connectivity as a
 7. **How should a boot receiver reschedule sync?**
    A boot receiver should immediately enqueue a work request via WorkManager or schedule a job using JobScheduler, rather than performing the heavy sync work itself within `onReceive()`.
 8. **What causes a background ANR from a receiver?**
-   A background ANR occurs when `onReceive()` takes too long (typically >10 seconds in the background) to execute, usually due to blocking I/O or heavy computation on the main thread without offloading or calling `goAsync()`.
+   A broadcast ANR occurs when delivery exceeds its deadline: typically 10 seconds for foreground-priority broadcasts and 60 seconds for background-priority broadcasts (Android 14+ can extend these to 10–20 or 60–120 seconds when CPU-starved). Blocking I/O, heavy computation, a blocked receiver thread, or failing to finish a `goAsync()` result can all cause it.
+
+## Boot-completed foreground-service restrictions
+
+Do not infer that receipt of `BOOT_COMPLETED` grants general foreground-service startup permission. For target SDK 35+, Android 15 restricts starting several FGS types from a boot receiver, including data sync, camera, media playback, phone call, media projection and microphone (the microphone restriction also applies at target 34). A disallowed start can throw `ForegroundServiceStartNotAllowedException`. Schedule deferred eligible work, rebuild durable schedules and let user-visible operations start from an allowed interaction. Review [foreground service changes by Android version](https://developer.android.com/develop/background-work/services/fgs/changes) before the design depends on this exemption.
 
 ## Further Reading
+
+- [Android 17 all-app changes](https://developer.android.com/about/versions/17/behavior-changes-all) — SMS OTP protection.
+- [Android 17 target changes](https://developer.android.com/about/versions/17/behavior-changes-17) — extension to standard OTP messages.
 
 - [`workmanager.md`](../concurrency/workmanager.md)
 - [`services.md`](../concurrency/services.md)
 - [`anrs.md`](../performance/anrs.md)
 - [`intent-resolution-and-manifest.md`](intent-resolution-and-manifest.md)
 - [Android Developers: Broadcasts overview](https://developer.android.com/develop/background-work/background-tasks/broadcasts)
+- [Diagnose broadcast ANRs](https://developer.android.com/topic/performance/anrs/diagnose-and-fix-anrs)
+- [Android 16 broadcast priority behavior](https://developer.android.com/about/versions/16/behavior-changes-all)

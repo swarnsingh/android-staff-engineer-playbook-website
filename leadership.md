@@ -24,5 +24,6 @@ Prerequisite: experience owning at least one production feature or system. Stabi
 3. [Influence Without Authority](leadership/influence-without-authority.md)
 4. [Technical Mentorship](leadership/technical-mentorship.md)
 5. [Escalation & Decision Making](leadership/escalation-and-decision-making.md)
+6. [Staff Engineering Capstones and Assessment](leadership/staff-engineering-capstones.md) — apply the curriculum through reviewable artifacts.
 
 **Next:** continue to [Career](career.md) to connect these behaviors to Staff-level scope and evidence.
