@@ -198,8 +198,16 @@ html.reduce-motion .pb-figure * { transition: none; }
 @media(min-width:641px){
  main:has(.reading-content){--visual-available:calc(100vw - 32px)}
  .lesson-tabs{isolation:isolate;overflow:visible}
- .lesson-tabs::before{content:'';position:absolute;inset-block:0;width:min(var(--measure-visual),calc(100% + var(--visual-bleed)*2),var(--visual-available));left:50%;transform:translateX(-50%);z-index:-1;background:var(--sheet);pointer-events:none}
  .reading-content :is(.blend > .pb-figure,.blend > .stepper,.blend > .fm-figure,.source-diagram,.content-bleed){--bleed-width:min(var(--measure-visual),calc(100% + var(--visual-bleed)*2),var(--visual-available));width:var(--bleed-width);max-width:none;margin-inline:calc((100% - var(--bleed-width))/2)}
+}
+/* Wide visuals pass under the sticky bars, so a stuck bar (app.js sets is-stuck) masks their full width:
+   page colour beside the sheet, sheet colour across it (app.js measures --sheet-width). At rest nothing is underneath and the bar stays inside the sheet. */
+@media screen and (min-width:641px){
+ :is(.lesson-tabs,.wt-progress).is-stuck::before{content:'';position:absolute;inset-block:0;width:min(var(--measure-visual),calc(100% + var(--visual-bleed)*2),var(--visual-available));left:50%;transform:translateX(-50%);z-index:-2;background:var(--canvas);pointer-events:none}
+ :is(.lesson-tabs,.wt-progress).is-stuck::after{content:'';position:absolute;inset-block:0;width:var(--sheet-width);left:50%;transform:translateX(-50%);z-index:-1;background:var(--sheet);pointer-events:none}
+ .wt-progress.is-stuck::after{border-bottom:1px solid var(--line)}
+ /* Close the hairline between the tabs and the step bar below them. */
+ .wt-progress.is-stuck::before,.wt-progress.is-stuck::after{top:-1px}
 }
 @media(min-width:1181px) and (max-width:1439px){main:has(.reading-content){--visual-available:calc(100vw - 210px - 32px)}}
 @media(min-width:1440px){main:has(.reading-content){--visual-available:calc(100vw - 244px - 210px - 32px)}}
@@ -353,8 +361,6 @@ html[data-theme=contrast] .fm-group rect { fill: none; stroke: var(--ink); }
 .wt-now-label{font:700 var(--ui-2xs)/1.4 var(--font-sans);letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
 @media(min-width:1181px){
  .wt-progress{position:sticky;top:var(--walkthrough-sticky-top);z-index:5;isolation:isolate}
- /* Wide visuals scroll under the bar; its surface spans the same bleed as the lesson tabs. */
- .wt-progress::before{content:'';position:absolute;inset-block:0;left:50%;transform:translateX(-50%);z-index:-1;width:min(var(--measure-visual),calc(100% + var(--visual-bleed)*2),var(--visual-available));background:var(--sheet);border-bottom:1px solid var(--line);pointer-events:none}
  html:has(.wt-progress){scroll-padding-top:calc(var(--walkthrough-sticky-top) + var(--walkthrough-progress-height))}
 }
 /* Try first: an added prompt before the chapter's own answer, which stays fully visible below it. */

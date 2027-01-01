@@ -16,7 +16,7 @@ def fingerprints():
   'website/design-system/gallery.html','website/design-system/components/bundle.css',
   'website/design-system/components/bundle.js','website/tools/browser_audit_runner.js',
   'website/tools/ux_audit_runner.js','website/tools/prepare_browser_audit.py']
- files += ['website/scripts/design_tokens.py']
+ files += ['website/scripts/design_tokens.py','website/scripts/check_links.py','website/scripts/check_math.py','website/scripts/math_text.py','website/tools/check_navigation.mjs','website/design-system/icons/icon.svg']
  files += ['website/content/principles.json','website/content/patterns.json','website/content/reference-architectures.json','website/content/leadership.json','website/content/career.json']
  files += ['website/scripts/static_figures.py','website/content/static-figures.json']
  files += ['website/content/code-pairs.json','website/content/code-kotlin-only.json','website/scripts/check_cs_code.py']
@@ -136,6 +136,10 @@ def check(source_root=None):
   if name=='binder':assert len(result['checks'])==binder_checks and not result['problems']
   elif name=='motion':assert len(result['results'])==13 and all(c['ok'] for c in result['results'])
   else:assert result['ok'] and len(result['checks'])>=(222 if name=='ux' else 69) and all(c['ok'] for c in result['checks'])
+ # Links, clicks, tab bars and icons, checked by dev.py gate on every page plus the home page and gallery.
+ navigation=json.loads((ux/'navigation.json').read_text())
+ assert navigation['done'] and navigation['ok'] and not navigation['problems'] and navigation['pages']==len(build.PAGES)+2,'Navigation check missing or failed'
+ assert min(navigation[k] for k in ('links','inPageLinks','clicks','barChecks','focusChecks','icons','formulas'))>0,'Navigation check did not run completely'
  focused=json.loads((REVIEW/'merged-sync-browser.json').read_text())
  assert focused['done'] and all(p['ok'] for p in focused['pages'])
  deltas=json.loads((REVIEW/'render-deltas.json').read_text())['files']

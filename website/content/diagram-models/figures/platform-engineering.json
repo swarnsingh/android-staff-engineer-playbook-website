@@ -7,7 +7,7 @@
     "caption": "The feature team can take the platform-maintained default or justify a team-maintained alternative. Each boundary shows who owns upgrades and support; the arrows show choices, not containment.",
     "sources": [
       "https://developer.android.com/topic/modularization",
-      "https://developer.android.com/build/build-logic"
+      "https://developer.android.com/build/large-projects#share-build-logic-convention-plugins"
     ],
     "kind": "map",
     "nodes": [

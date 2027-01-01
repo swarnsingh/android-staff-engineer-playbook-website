@@ -20,10 +20,12 @@ Use a Python with `website/requirements.txt` installed (the owner's venv: `../an
 | Check every FigureMap diagram model | `python3 website/tools/dev.py figures` |
 | In Chrome: nothing outside its box, no sideways scroll, labels fit (after `build`) | `python3 website/tools/dev.py frames` |
 | In Chrome: phone frames, readable labels and labelled local scrolls | `python3 website/tools/dev.py frames-phone` |
+| In Chrome: every internal link, real clicks, tab-bar alignment, icons and formulas (after `build`; about a minute, no network) | `python3 website/tools/dev.py navigation` |
+| Request every external link (network, about 3 minutes; not part of the gate) | `python3 website/tools/dev.py links` |
 | In Chrome: audit startup and deliberately broken asset/inspector cases (after `build`) | `python3 website/tools/dev.py readiness` |
 | Everything CI runs (tests, docs check, script syntax) | `python3 website/tools/dev.py ci` |
 | Fresh browser evidence (six audits) | `python3 website/tools/dev.py audit <review-folder>` |
-| Refresh the gate and run the real build | `python3 website/tools/dev.py gate <review-folder>` |
+| Check navigation, refresh the gate and run the real build | `python3 website/tools/dev.py gate <review-folder>` |
 | Preview locally | `python3 -m http.server 4177 --directory website/dist` after `build` |
 
 ## Publishing a change to shared reader files
@@ -33,10 +35,18 @@ Shared reader files are CSS, JS, templates, design tokens, `build.py` and diagra
 1. Run `dev.py build`, `dev.py figures`, `dev.py frames` and `dev.py ci`.
 2. Run `dev.py audit <topic>-<date>`. Fix anything that fails.
 3. Write `website/reviews/<topic>-<date>/REPORT.md`, a short summary of the scope, results and limits.
-4. Run `dev.py gate <topic>-<date>`.
+4. Run `dev.py gate <topic>-<date>`. It runs the `navigation` check on the published layout first and saves `navigation.json` beside the report; the gate does not refresh if that fails.
 5. Commit and open a pull request for owner review. Do not merge or publish until the owner explicitly approves that PR. After approval and merge, confirm the GitHub Pages workflow succeeds.
 
 Content-only edits to blend files also change fingerprints, so they follow the same steps.
+
+### Links, navigation and formulas
+
+- **Every build** runs `check_links.py` and `check_math.py`, so CI runs them too without any workflow change. The build fails on a link to a missing page, file or section, a page without a site icon, a link to the private source repository, a formula shown as raw text, or a formula that does not match its chapter.
+- **Chapter source links** open this repository's public copy. The build checks each copy against the hash recorded in `source-snapshot.json`.
+- **External links** change without notice. Run `dev.py links` before a release, and report its date and counts. Only "confirmed missing" (404 or 410 twice) is a broken link. "Refuse automated requests" and "did not answer" mean not verified, so open those in a browser. Results stay in `website/.cache/external-links.json`.
+- **A bad link in an original chapter** is fixed in the source playbook, never here.
+- **Formulas** such as `$O(N^2)$` become HTML in `math_text.py`, with no library. It covers the commands the chapters use. A new command stops the build: add it to `SYMBOLS` or `WORDS`, with a test.
 
 ## Parallel work: one LLM owns one whole topic
 

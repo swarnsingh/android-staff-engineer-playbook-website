@@ -100,6 +100,8 @@ FlowDiagram, FlowScene and WideDiagram share one runtime, `components/bundle.js`
 - Body text defaults to Modern Sans (Source Sans 3) at a textbook measure; Inter stays for headings and the interface, and handwriting lives in diagrams unless the reader chooses it.
 - Callouts use a restrained role accent, clear label and tinted ground.
 - Flow diagrams animate packets along their connectors instead of showing static arrows, and each lesson's main mechanism becomes one stepped FlowScene instead of separate small visuals.
+- The lesson tabs and the walkthrough step bar stay inside the sheet. While one is stuck to the top (`is-stuck`, set by `app.js`), it also masks the wide visuals passing beneath it, in the page colour beside the sheet.
+- The site icon in `icons/` is the header's brand mark in the light accent colours. `icon-32.png` and `icon-180.png` are renders of `icon.svg` for browsers and phones that do not use SVG icons; redraw them when it changes.
 
 ## Established defaults
 
@@ -123,7 +125,7 @@ The existing `.stepper` data format supports `visuals: {actorId: patch}` in each
 
 ## Learning paths and lesson interactions
 
-Learning paths present phase counts, chapter choices and a start action. Lesson pages retain reading controls and only populated supplemental views. The current track is the default curriculum scope; All topics opens the full catalog. Focus mode retains the topic drawer on desktop as well as smaller widths.
+Learning paths present phase counts, chapter choices and a start action. A phase card jumps to its phase heading when the path has one, and otherwise opens the phase's first chapter; the build fails on any in-page link without a target. Lesson pages retain reading controls and only populated supplemental views. The current track is the default curriculum scope; All topics opens the full catalog. Focus mode retains the topic drawer on desktop as well as smaller widths.
 
 Current-step captions and controls form one interaction area. Equivalent actions use Previous, Next and Reset; temporal playback uses Play/Pause. Reusable instructions and the full textual transcript share one optional disclosure. Each dedicated question is followed immediately by a clearly labelled answer. Verified corrections read normally; their detailed history is available under About this lesson. Inline-code chips belong to prose; fenced examples use one uninterrupted code surface, even inside a list. See the [UX review and browser evidence](../reviews/ux-2026-10-28/REPORT.md) for the verification scope.
 
