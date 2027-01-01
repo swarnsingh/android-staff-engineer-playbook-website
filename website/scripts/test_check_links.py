@@ -92,6 +92,34 @@ class ExternalVerdictTest(unittest.TestCase):
         rows = check_links.check_external({self.URL + '#a': ['/']}, get=lambda *_: next(answers), pause=0)
         self.assertEqual([(r['url'], r['verdict']) for r in rows], [(self.URL, 'anchor')])
 
+    def outcome(self, *statuses):
+        """The verdict for a page that gives these answers in turn (None: no answer), and how many were requested."""
+        asked = []
+
+        def get(url, want_body):
+            status = statuses[len(asked)]
+            asked.append(status)
+            return (status, url, '<title>Guide</title>') if status else (None, None, 'timed out')
+        row, = check_links.check_external({self.URL: ['/']}, get=get, pause=0)
+        return row['verdict'], len(asked)
+
+    def test_one_missing_answer_after_a_temporary_failure_is_not_proof(self):
+        for temporary in (503, 429, None):
+            with self.subTest(temporary):
+                self.assertEqual(self.outcome(temporary, 404, 200), ('ok', 3))
+                self.assertEqual(self.outcome(temporary, 404, 503), ('unreachable', 3))
+        self.assertEqual(self.outcome(404, 503, 200), ('ok', 3))
+        self.assertEqual(self.outcome(429, 429, 404), ('unreachable', 3))
+
+    def test_two_missing_answers_confirm_a_broken_link(self):
+        for statuses in ((404, 404), (410, 404), (503, 404, 404), (None, 404, 410), (404, 503, 404)):
+            with self.subTest(statuses):
+                self.assertEqual(self.outcome(*statuses), ('broken', len(statuses)))
+
+    def test_other_bad_answers_are_still_confirmed_once(self):
+        self.assertEqual(self.outcome(503, 503), ('unreachable', 2))
+        self.assertEqual(self.outcome(403, 403), ('blocked', 2))
+
 
 if __name__ == '__main__':
     unittest.main()

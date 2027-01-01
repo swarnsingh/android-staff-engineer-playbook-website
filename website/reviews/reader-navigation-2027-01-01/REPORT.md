@@ -53,15 +53,16 @@ The gate runs this check before it refreshes, and rejects evidence that failed, 
 
 - Build: 36,494 original units preserved across 299 pages; 301 source hashes verified; 22 tampering cases detected.
 - Six browser audits: 299 pages, 8,924 code checks, 1,760 question-and-answer pairs, Binder 560, Motion 13, Refinement 69, UX 278, Q&A tampering 31.
-- Desktop and 375px layout checks on 283 lessons, 465 figure models, 100 website tests, 33 docs tests, 74 Java examples, the docs check and 16 script syntax checks.
+- Desktop and 375px layout checks on 283 lessons, 465 figure models, 103 website tests, 33 docs tests, 74 Java examples, the docs check and 16 script syntax checks.
 
 ## External links
 
-Run on 2027-01-01 at 14:50 UTC: 4,203 links to 1,628 addresses.
+Run on 2027-01-01 at 15:30 UTC: 4,203 links to 1,628 addresses.
 
-- 1,616 work, and 2 more redirect to the project's new official site.
+- 1,618 work, and 2 more redirect to the project's new official site.
 - 2 open the right page but miss the section. Both are in original chapters, so they belong in the source playbook: `rendering.md` (`#adaptive-refresh-rate` is now `#arr`) and `localization-and-internationalization.md` (`#rtl`).
-- 8 refuse automated requests and are not verified. None is confirmed broken.
+- 5 refuse automated requests and 1 did not answer, so 6 are not verified. None is confirmed broken.
+- A page counts as missing only after two 404 or 410 answers. One such answer after a timeout, 429 or 503 is now retried instead of being reported as missing.
 
 ## Limits
 

@@ -328,7 +328,7 @@
     "website/scripts/check_completion.py": "0ecfe07c4238cc48a05786561256bf273ff9322e068c836eb18934053cf65186",
     "website/scripts/check_cs_code.py": "5011f1eaaff9a02ab281d202c9141777d25ba1c56f85643b0b55e9d3c63edc68",
     "website/scripts/check_fundamentals_kotlin.py": "d4b0206d37bd067f382a06d67de1829899fff290bea4e2d82f47961f988caa6f",
-    "website/scripts/check_links.py": "5a04fa61d97afb9668e699fb23ad7601eb418d245a74b8b2ca070bf29cd4d8ed",
+    "website/scripts/check_links.py": "8f198363412e86b20ad48556c2f96e7839d32084502f4d2c198dcd761fdd7f4f",
     "website/scripts/check_math.py": "d563d593f26b7a2ea5739c1e6717c8b5f34207e72b6080f19ed3c350470b1961",
     "website/scripts/check_preservation.py": "c011dc65e72dccbf123ec7034ec593925871868c6413beb1621e1f7fca435eef",
     "website/scripts/check_scene_routes.py": "a97cb915ba0dd94b5dffe0563c84906be3b47d30f0cb53395b5a03eb6654c43d",

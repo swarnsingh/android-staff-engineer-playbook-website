@@ -243,13 +243,18 @@ def check_external(found, workers=WORKERS, get=fetch, pause=1.5):
         target = targets[address]
         row = {'url': address, 'fragments': sorted(target['fragments']), 'pages': sorted(target['pages'])}
         with hosts[address]:
+            missing = 0
             for attempt in range(3):
                 status, final, body = get(address, bool(target['fragments']))
                 verdict, note = classify(status, address, final, body, row['fragments'])
-                # Confirm every bad answer once more, and give rate limits and outages a second and third chance.
-                if verdict in ('ok', 'anchor', 'suspect') or (attempt and status != 429 and status is not None):
+                missing += verdict == 'broken'
+                # Only two missing answers prove a page is gone, so one missing answer always gets every try.
+                # Other bad answers are confirmed once more; rate limits and outages get a third chance.
+                if verdict in ('ok', 'anchor', 'suspect') or missing == 2 or (attempt and not missing and status not in (429, None)):
                     break
                 time.sleep(pause * (attempt + 1) * (4 if status == 429 else 1))
+        if verdict == 'broken' and missing < 2:
+            verdict, note = 'unreachable', note + ' once, after other failures; not confirmed'
         return row | {'verdict': verdict, 'status': status, 'note': note}
 
     # Interleave hosts so one slow site does not hold every worker.
