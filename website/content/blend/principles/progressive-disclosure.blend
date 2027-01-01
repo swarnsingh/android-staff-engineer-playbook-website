@@ -5,4 +5,4 @@
 <!-- @before Staff Engineer Thinking :: staff -->
 ### Make the default visible before adding a knob
 
-Write the default beside the common call, then show the named override at the point where it matters. Route both calls through the same validation so a caller who advances to the configuration block keeps the same semantics. Document the contract of any extension point before shipping it. [Kotlin default and named arguments](https://kotlinlang.org/docs/functions.html#default-arguments).
+Write the default beside the common call, then show the named override at the point where it matters. Route both calls through the same validation so a caller who advances to the configuration block keeps the same semantics. Document the contract of any extension point before shipping it. [Kotlin default and named arguments](https://kotlinlang.org/docs/functions.html#parameters-with-default-values).

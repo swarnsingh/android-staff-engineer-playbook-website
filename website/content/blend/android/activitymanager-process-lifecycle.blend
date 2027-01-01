@@ -58,4 +58,4 @@ The ID and the unsent text, which are small. The messages belong in Room, reload
 </details>
 
 <!-- @before Further Reading :: deeper -->
-Primary sources for the added layer: [Processes and app lifecycle](https://developer.android.com/guide/components/activities/process-lifecycle), [Save UI states](https://developer.android.com/topic/libraries/architecture/saving-states), [Test process death](https://developer.android.com/guide/components/activities/activity-lifecycle#asem).
+Primary sources for the added layer: [Processes and app lifecycle](https://developer.android.com/guide/components/activities/process-lifecycle), [Save UI states](https://developer.android.com/topic/libraries/architecture/saving-states), [Test process death](https://developer.android.com/guide/components/activities/activity-lifecycle#activity-state).

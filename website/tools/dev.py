@@ -5,9 +5,11 @@
     python3 website/tools/dev.py figures            # check every FigureMap model; list all problems
     python3 website/tools/dev.py frames             # in Chrome: figures framed, nothing scrolls, labels fit (after build)
     python3 website/tools/dev.py frames-phone       # automated 375px frames and labelled local scrolling
+    python3 website/tools/dev.py navigation         # every internal link, clicks, tab bars and icons, in Chrome (after build)
+    python3 website/tools/dev.py links              # request every external link (network, about 3 minutes; never part of the gate)
     python3 website/tools/dev.py readiness          # in Chrome: audit startup and controlled resource failures (after build)
     python3 website/tools/dev.py audit NAME         # run the six browser audits into website/reviews/NAME/
-    python3 website/tools/dev.py gate NAME          # point the gate at reviews/NAME, refresh fingerprints, real build
+    python3 website/tools/dev.py gate NAME          # navigation check, then refresh the gate for reviews/NAME and run the real build
     python3 website/tools/dev.py ci                 # unit tests, docs check and browser-script syntax, as CI runs them
 
 Full output goes to website/.cache/logs/; only a summary is printed. Use the Python
@@ -197,6 +199,9 @@ def gate(name):
             f'd["ux_review"]="website/reviews/{name}/REPORT.md";d["ux_review_date"]="{time.strftime("%Y-%m-%d")}";'
             'd["fingerprints"]=check_completion.fingerprints();'
             'open(p,"w").write(json.dumps(d,indent=2,ensure_ascii=False)+"\\n")')
+    # Navigation is checked on the site as published, and before the gate accepts this evidence.
+    if not build(PROJECT_BASE) or not navigation(folder / 'navigation.json'):
+        return False
     if not report('refresh fingerprints', *run('fingerprints', [PY, '-c', code])):
         return False
     return report('real build with publication gate', *run('gate-build', [PY, 'website/scripts/build.py'], {'SITE_BASE': PROJECT_BASE}))
@@ -223,6 +228,20 @@ def frames(width=1440):
     for line in (result or {}).get('sample', []):
         print('      ' + line)
     return clean
+
+
+def navigation(result=None):
+    """Use the built site as a reader does: links, real clicks, tab bars and icons. Needs no network."""
+    ok = report('internal links', *run('links-internal', [PY, 'website/scripts/check_links.py']))
+    result = result or WEB / '.cache/navigation.json'
+    passed, lines, log = run('navigation', ['node', str(WEB / 'tools/check_navigation.mjs'), puppeteer_dir(), str(WEB / 'dist'), str(result)])
+    return report('navigation in Chrome', passed, lines, log, keep=1) and ok
+
+
+def links():
+    """Request every external link. Results describe this run only: sites change, block robots or go down."""
+    ok, lines, log = run('links-external', [PY, 'website/scripts/check_links.py', '--external', str(WEB / '.cache/external-links.json')])
+    return report('external links', ok, lines, log, keep=20)
 
 
 def readiness():
@@ -260,7 +279,7 @@ def main(argv=None):
     command, args = (argv[0] if argv else ''), argv[1:]
     if command == 'build' and '--pending' in args:
         os.environ['WEBSITE_PENDING_FIGURES'] = '1'  # local only: other chapters' figures may still be missing
-    actions = {'build': lambda: build(), 'figures': figures, 'frames': frames, 'frames-phone': lambda: frames(375), 'readiness': readiness, 'ci': ci,
+    actions = {'build': lambda: build(), 'figures': figures, 'frames': frames, 'frames-phone': lambda: frames(375), 'navigation': navigation, 'links': links, 'readiness': readiness, 'ci': ci,
                'audit': lambda: audit(args[0]) if args else sys.exit('usage: dev.py audit REVIEW-FOLDER-NAME'),
                'gate': lambda: gate(args[0]) if args else sys.exit('usage: dev.py gate REVIEW-FOLDER-NAME')}
     if command not in actions:

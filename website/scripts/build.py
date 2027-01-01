@@ -17,6 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import figure_maps
 import design_tokens
 import walkthrough
+import check_links
+import check_math
 # Designed figures that replace rendered Mermaid pictures, keyed by original diagram hash.
 FIGURES = figure_maps.load()
 FIGURES_USED = set()
@@ -150,15 +152,19 @@ KOTLIN_ONLY = json.loads((WEB/'content/code-kotlin-only.json').read_text())
 
 
 def source_url(path):
-    snapshot=json.loads((ROOT/'source-snapshot.json').read_text())
-    provenance=snapshot.get('file_provenance',{}).get(path) or snapshot.get(path.removesuffix('.md').split('/')[0]+'_provenance')
-    if provenance:
-        return provenance['repository']+'/blob/'+provenance['commit']+'/'+quote(path)
+    """The chapter's Markdown in this public repository. The source repository is private, so readers cannot
+    open it; check_review_data proves on every build that this copy matches the recorded source version."""
     return SOURCE_ROOT+quote(path)
 
 
 def route(path):
     return BASE + path.removesuffix('.md') + '/'
+
+
+def phase_link(heading,paths,article):
+    """(href, action) for a phase card. Some learning paths list chapters without phase headings to jump to."""
+    anchor=slug_heading(heading)
+    return ('#'+anchor,'View sequence') if f'id="{anchor}"' in article else (route(paths[0]),'Start this phase')
 
 
 def slug_heading(heading):
@@ -837,7 +843,7 @@ def design_gallery(asset_version):
                   '<p>A suspended call gives its thread back. When the result arrives, the coroutine resumes where it stopped, with its state intact.</p></figure>' for o in prose['options'])
     page=(DESIGN/'gallery.html').read_text().replace('{{swatches}}',swatches).replace('{{fonts}}',fonts).replace('{{scenes}}',''.join(samples)).replace('{{walkthrough}}',page_walkthrough).replace('{{static_figures}}',''.join(static_samples))
     for asset in ('styles.css','blend.css','theme.css','tokens.css','flow.css','sequence.css','flow.js','blend.js'):page=page.replace('"/'+asset+'"','"'+BASE+asset+'?v='+asset_version+'"')
-    page=page.replace('href="/android/"','href="'+route('android.md')+'"')
+    page=page.replace('href="/android/"','href="'+route('android.md')+'"').replace('href="/icon','href="'+BASE+'icon')
     destination=OUT/'design-system';destination.mkdir(exist_ok=True)
     (destination/'index.html').write_text(page)
 
@@ -854,7 +860,8 @@ def walkthrough_gallery():
     table=re.search(r'^### Sync strategy\n\n(\|.*?)\n\n',source,re.S|re.M)
     question=re.search(r'^(> \*\*Q:.*?)\n\n',source,re.S|re.M)
     if not table or not question: raise ValueError('Gallery walkthrough sample text missing: '+path)
-    parts=[walkthrough.timeline(steps),walkthrough.try_first('clarifying'),walkthrough.decision_cards(MD.render(table[1])),walkthrough.pushbacks(MD.render(question[1]))]
+    # The step links belong to the real lesson, so the sample opens them there.
+    parts=[walkthrough.timeline(steps).replace('href="#','href="'+route(path)+'#'),walkthrough.try_first('clarifying'),walkthrough.decision_cards(MD.render(table[1])),walkthrough.pushbacks(MD.render(question[1]))]
     return '<section class="demo"><div class="reading-content">'+''.join(parts)+'</div></section>'
 
 # Keep public stylesheet URLs stable; source ownership is the shared design system.
@@ -965,9 +972,7 @@ def build(skip_diagrams=False):
             cards=[]
             for index,(heading,paths) in enumerate(groups,1):
                 label=re.sub(r'^Phase \d+\s*[—–-]\s*','',heading)
-                starts_chapter = slug in {'engineering-fundamentals', 'principles', 'patterns', 'reference-architectures','leadership','career'}
-                target=route(paths[0]) if starts_chapter else '#'+slug_heading(heading)
-                action='Start this phase' if starts_chapter else 'View sequence'
+                target,action=phase_link(heading,paths,article)
                 cards.append(f'<li><a href="{target}"><span class="phase-number">Phase {index}</span><strong>{escape(label)}</strong><span class="phase-count">{len(paths)} {"chapter" if len(paths)==1 else "chapters"} · {action} →</span></a></li>')
             path_overview='<section class="path-overview" id="path-phases" aria-labelledby="path-phases-title"><h2 id="path-phases-title">Choose your next phase</h2><p>Follow the phases in order, or use the checkpoints in the full sequence below to find your starting point.</p><ol class="path-phase-grid">'+''.join(cards)+'</ol></section>'
         elif report['layout']=='walkthrough':
@@ -992,12 +997,15 @@ def build(skip_diagrams=False):
     (OUT/'tokens.css').write_bytes(tokens_css)
     (OUT/'flow.css').write_bytes(design_tokens.stylesheet_bytes(DESIGN/'components/bundle.css'))
     shutil.copy2(DESIGN/'components/bundle.js',OUT/'flow.js')
+    for icon in (DESIGN/'icons').iterdir(): shutil.copy2(icon,OUT/icon.name)
     shutil.copytree(WEB/'fonts',OUT/'fonts')
     for font in (DESIGN/'fonts').glob('*.woff2'): shutil.copy2(font,OUT/'fonts'/font.name)
     # Each bundled family travels with its SIL Open Font License and provenance.
     shutil.copytree(DESIGN/'fonts/licenses',OUT/'fonts/licenses'); shutil.copy2(DESIGN/'fonts/README.md',OUT/'fonts/README.md')
     design_gallery(asset_version)
     static_figures.check_coverage()
+    check_links.require(OUT,BASE)
+    check_math.require(OUT)
     # Rulebook §20 "Designed visuals only": no page may show a rendered Mermaid picture.
     mermaid_pages=sorted(str(f.relative_to(OUT)) for f in OUT.rglob('*.html') if re.search(r'<img data-(original|teaching)-diagram=',f.read_text()))
     if mermaid_pages:

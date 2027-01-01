@@ -5,7 +5,7 @@
 <!-- @before Comparison Matrix :: guide -->
 ### Compare the lost information
 
-An LWW register chooses one ordered write and discards another from the current value. An OR-set preserves type-defined membership intent; a counter preserves contributions. None of these choices automatically protects inventory, permissions or money. [The CRDT study](https://www.lip6.fr/Marc.Shapiro/papers/2011/Comprehensive-CRDTs-RR7506-2011-01.pdf) separates convergence conditions from application semantics.
+An LWW register chooses one ordered write and discards another from the current value. An OR-set preserves type-defined membership intent; a counter preserves contributions. None of these choices automatically protects inventory, permissions or money. [The CRDT study](https://inria.hal.science/inria-00555588) separates convergence conditions from application semantics.
 
 <!-- @before Migration and Reversibility :: staff -->
 ### Older writers remain part of the protocol

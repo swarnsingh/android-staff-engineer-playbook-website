@@ -382,6 +382,25 @@ const sectionObserver=new IntersectionObserver(entries=>{
 },{rootMargin:'-15% 0px -65% 0px'});
 $$('.lesson-section').forEach(section=>sectionObserver.observe(section));
 
+// A stuck bar masks the wide visuals passing beneath it. The observed area starts 1px below the bar's
+// sticky position, so the bar's top edge leaves that area only while it is stuck.
+const stickyBars=$$('.lesson-tabs,.wt-progress');
+let stuckObservers=[];
+function watchStuckBars(){
+  stuckObservers.forEach(observer=>observer.disconnect());
+  stuckObservers=stickyBars.map(bar=>{
+    const {position,top}=getComputedStyle(bar);
+    const observer=new IntersectionObserver(entries=>{
+      const {isIntersecting,boundingClientRect,rootBounds}=entries[entries.length-1];
+      bar.classList.toggle('is-stuck',position==='sticky'&&isIntersecting&&boundingClientRect.top<rootBounds.top);
+    },{root:document,rootMargin:`${-(parseFloat(top)||0)-1}px 0px 100000px`,threshold:[0,1]});
+    observer.observe(bar);
+    return observer;
+  });
+  $('main').style.setProperty('--sheet-width',$('main').offsetWidth+'px');
+}
+if(stickyBars.length){watchStuckBars();window.addEventListener('resize',watchStuckBars);}
+
 // Scroll position, not a claim that the reader has completed or understood a lesson.
 const readingProgress=$('.reading-progress');
 let progressFrame=0;

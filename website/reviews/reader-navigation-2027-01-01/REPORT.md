@@ -1,0 +1,60 @@
+# Reader navigation, tab bar, icon and links
+
+## Scope
+
+Starts from website main `b417f74`. Original chapters and `source-snapshot.json` are unchanged.
+
+| Problem on the live site | Fix |
+|---|---|
+| 22 phase cards on 7 learning paths did nothing | A card jumps to its phase heading when the page has one, and otherwise opens the phase's first chapter |
+| The tab bar's background stuck out past the page card | The wide mask appears only while a bar is stuck, and lines up with the card |
+| No site icon on any page | SVG, 32px and 180px icons drawn from the brand mark |
+| 299 chapter-source links opened a private repository (404 for readers) | They open this repository's public copy and say so |
+| 12 dead links in the design-system gallery | The sample step list opens the real lesson |
+| 1 missing page, 1 removed paper and 4 wrong section names in website-authored sources | Replaced with the current official address |
+
+All 299 public copies were compared with the private file at the linked commit: every one is byte-identical. `check_review_data.py` keeps checking the recorded hashes on each build.
+
+## Why the earlier checks missed these
+
+- The UX audit tested phase-card targets, but only on a fixed list of two paths, Kotlin and Android.
+- The docs check reads Markdown links, not built pages. The refinement audit tested links on the home page and gallery only, and ignored the section part.
+- Layout checks looked for overflow inside the reading column. None compared the bar with the card.
+- No audit looked for an icon, and two scripts ignored the `favicon.ico` error.
+- The external link check skipped the private repository and read Markdown only, not website-authored sources.
+
+## New checks, run on the old and new builds
+
+| Check | Main `b417f74` | This branch |
+|---|---|---|
+| Real clicks on phase cards that lead nowhere | 22 | 0 |
+| Tab-bar and step-bar cases that do not match the card (at rest, stuck) | 20, 20 | 0, 0 |
+| Pages without a site icon | 301 | 0 |
+| Links to a missing section | 34 | 0 |
+| Links to the private repository | 299 | 0 |
+
+`dev.py navigation` covers all 301 pages at 1280px, and 32 of them at 375px. It tests every rendered link for a reachable click point, follows 4,873 in-page links, makes 163 mouse clicks and takes 726 colour samples around the bars (seven widths, plus dark, sepia and contrast at 1280px).
+
+The gate runs this check before it refreshes, and rejects evidence that failed, is incomplete or is missing.
+
+## Local validation
+
+- Build: 36,494 original units preserved across 299 pages; 301 source hashes verified; 22 tampering cases detected.
+- Six browser audits: 299 pages, 8,924 code checks, 1,760 question-and-answer pairs, Binder 560, Motion 13, Refinement 69, UX 278, Q&A tampering 31.
+- Desktop and 375px layout checks on 283 lessons, 465 figure models, 92 website tests, 33 docs tests, 74 Java examples, the docs check and 16 script syntax checks.
+
+## External links
+
+Run on 2027-01-01 at 14:50 UTC: 4,203 links to 1,628 addresses.
+
+- 1,616 work, and 2 more redirect to the project's new official site.
+- 2 open the right page but miss the section. Both are in original chapters, so they belong in the source playbook: `rendering.md` (`#adaptive-refresh-rate` is now `#arr`) and `localization-and-internationalization.md` (`#rtl`).
+- 8 refuse automated requests and are not verified. None is confirmed broken.
+
+## Not fixed
+
+97 formulas on 8 pages, such as `$O(N^2)$` in Complexity Analysis, still show as raw text. `check_math.py` lists them and fails if the problem spreads.
+
+## Limits
+
+Chrome only; Safari, Firefox and real phones were not tested. External results describe that run, not future availability.
