@@ -625,7 +625,7 @@
     "path": "android/repository-source-of-truth",
     "figure": 0,
     "problem": "How can an offline rename survive process death without being applied twice?",
-    "reading": "The local note and outbox share a transaction. The UI observes local data; the worker drains durable operations toward the server. Idempotency is the example server contract, not a WorkManager guarantee.",
+    "reading": "The note and pending operation share a transaction. Foreground or periodic reconciliation can schedule a missed drain. The worker reads pending operations and sends their IDs for the server to deduplicate.",
     "groups": [
       {
         "id": "database",

@@ -20,7 +20,7 @@ Follow that boundary through one request, then inspect errors, cancellation and 
 
 <details><summary>Does MockEngine prove TLS behaviour?</summary><p>No. It replaces the transport and supplies responses under test control.</p></details>
 <details><summary>A shared logging plugin works on Android. Does it see the same events on iOS?</summary><p>It sees the same pipeline events, because plugins run in the shared client above the engine. Transport-level behaviour such as connection reuse, proxies or ATS rejections happens inside each engine and can differ, so verify it per platform.</p></details>
-<details><summary>Can a retry create a duplicate order?</summary><p>Yes if replay is unsafe. The API needs a suitable idempotency/reconciliation policy before automatic retry.</p></details>
+<details><summary>A test proves that a 503 on a bodyless GET is retried. What else should it cover?</summary><p>Return the same status for a checkout POST, then make the engine throw on a GET. Confirm that neither triggers another attempt. That exercises both retry predicates and catches a policy that guards server responses but still retries transport failures. <a href="https://api.ktor.io/ktor-client-core/io.ktor.client.plugins/-http-request-retry">Ktor retry policy</a>.</p></details>
 
 
 <!-- @diagram 15a5cf00e6920c6c -->

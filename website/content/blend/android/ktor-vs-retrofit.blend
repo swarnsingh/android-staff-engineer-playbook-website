@@ -26,6 +26,11 @@ Some defaults do. OkHttp still carries the bytes, but Ktor's OkHttp engine turns
 The selected real engine’s sockets, TLS, proxies, connection reuse and integration with platform networking. Use appropriate transport integration tests as well as portable contract tests.
 </details>
 
+<details><summary>The test server returns the expected JSON, but the Retrofit call fails when it tries to produce a User. What should you check first?</summary>
+
+Check the test client’s converter and model adapters. A successful server response proves the bytes arrived. The application’s Moshi configuration and an assertion on the decoded user make the test cover the client’s decoding contract. [Retrofit converter configuration](https://lysine.dev/retrofit/configuration/)
+</details>
+
 <details><summary>What result would justify keeping Retrofit?</summary>
 
 If its supported platform scope and operational behaviour meet the product’s needs, a migration must show enough value to outweigh compatibility, training and rollout costs. There is no requirement to replace a working boundary.

@@ -47,7 +47,7 @@ No. Rotation keeps the process and its ViewModels alive. Process death removes b
 
 <details><summary>An upload runs in <code>viewModelScope</code> and the process is killed. What happens, and what should own the upload?</summary>
 
-The coroutine dies with the process and the upload is lost. Persist it to an outbox and let WorkManager schedule it.
+The coroutine dies with the process, and the app may never learn whether the upload reached the server. Keep the upload and its operation ID in a durable outbox. Reconcile on foreground and from an independent periodic sweep so the app can schedule the drain even if it died before enqueue. Retry with the original ID.
 
 </details>
 
