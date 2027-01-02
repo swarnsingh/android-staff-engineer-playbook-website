@@ -6,10 +6,11 @@
     python3 website/tools/dev.py frames             # in Chrome: figures framed, nothing scrolls, labels fit (after build)
     python3 website/tools/dev.py frames-phone       # automated 375px frames and labelled local scrolling
     python3 website/tools/dev.py navigation         # every internal link, clicks, tab bars and icons, in Chrome (after build)
+    python3 website/tools/dev.py destinations       # click links in Chrome and compare each with its reviewed destination (after build)
     python3 website/tools/dev.py links              # request every external link (network, about 3 minutes; never part of the gate)
     python3 website/tools/dev.py readiness          # in Chrome: audit startup and controlled resource failures (after build)
     python3 website/tools/dev.py audit NAME         # run the six browser audits into website/reviews/NAME/
-    python3 website/tools/dev.py gate NAME          # navigation check, then refresh the gate for reviews/NAME and run the real build
+    python3 website/tools/dev.py gate NAME          # navigation and destination checks, then refresh the gate for reviews/NAME and run the real build
     python3 website/tools/dev.py ci                 # unit tests, docs check and browser-script syntax, as CI runs them
 
 Full output goes to website/.cache/logs/; only a summary is printed. Use the Python
@@ -199,8 +200,8 @@ def gate(name):
             f'd["ux_review"]="website/reviews/{name}/REPORT.md";d["ux_review_date"]="{time.strftime("%Y-%m-%d")}";'
             'd["fingerprints"]=check_completion.fingerprints();'
             'open(p,"w").write(json.dumps(d,indent=2,ensure_ascii=False)+"\\n")')
-    # Navigation is checked on the site as published, and before the gate accepts this evidence.
-    if not build(PROJECT_BASE) or not navigation(folder / 'navigation.json'):
+    # Links are checked on the site as published, and before the gate accepts this evidence.
+    if not build(PROJECT_BASE) or not navigation(folder / 'navigation.json') or not destinations(folder / 'destinations.json'):
         return False
     if not report('refresh fingerprints', *run('fingerprints', [PY, '-c', code])):
         return False
@@ -236,6 +237,18 @@ def navigation(result=None):
     result = result or WEB / '.cache/navigation.json'
     passed, lines, log = run('navigation', ['node', str(WEB / 'tools/check_navigation.mjs'), puppeteer_dir(), str(WEB / 'dist'), str(result)])
     return report('navigation in Chrome', passed, lines, log, keep=1) and ok
+
+
+def destinations(result=None):
+    """Click links and compare where they lead with website/content/link-destinations.json. Needs no network."""
+    plan = WEB / '.cache/destinations-plan.json'
+    ok, lines, log = run('destinations-plan', [PY, 'website/scripts/check_destinations.py', '--list', '--plan', str(plan)])
+    if not report('link destinations', ok, lines, log, keep=1):
+        return False
+    result = result or WEB / '.cache/destinations.json'
+    passed, lines, clicks = run('destinations', ['node', str(WEB / 'tools/check_destinations.mjs'), puppeteer_dir(), str(WEB / 'dist'), str(plan), str(result)])
+    print(f'      links that wait for a person are listed in {log.relative_to(ROOT)}')
+    return report('link destinations in Chrome', passed, lines, clicks, keep=1)
 
 
 def links():
@@ -279,7 +292,7 @@ def main(argv=None):
     command, args = (argv[0] if argv else ''), argv[1:]
     if command == 'build' and '--pending' in args:
         os.environ['WEBSITE_PENDING_FIGURES'] = '1'  # local only: other chapters' figures may still be missing
-    actions = {'build': lambda: build(), 'figures': figures, 'frames': frames, 'frames-phone': lambda: frames(375), 'navigation': navigation, 'links': links, 'readiness': readiness, 'ci': ci,
+    actions = {'build': lambda: build(), 'figures': figures, 'frames': frames, 'frames-phone': lambda: frames(375), 'navigation': navigation, 'destinations': destinations, 'links': links, 'readiness': readiness, 'ci': ci,
                'audit': lambda: audit(args[0]) if args else sys.exit('usage: dev.py audit REVIEW-FOLDER-NAME'),
                'gate': lambda: gate(args[0]) if args else sys.exit('usage: dev.py gate REVIEW-FOLDER-NAME')}
     if command not in actions:

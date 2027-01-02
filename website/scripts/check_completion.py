@@ -16,7 +16,8 @@ def fingerprints():
   'website/design-system/gallery.html','website/design-system/components/bundle.css',
   'website/design-system/components/bundle.js','website/tools/browser_audit_runner.js',
   'website/tools/ux_audit_runner.js','website/tools/prepare_browser_audit.py']
- files += ['website/scripts/design_tokens.py','website/scripts/check_links.py','website/scripts/check_math.py','website/scripts/math_text.py','website/tools/check_navigation.mjs','website/design-system/icons/icon.svg']
+ files += ['website/scripts/design_tokens.py','website/scripts/check_links.py','website/scripts/check_math.py','website/scripts/math_text.py','website/tools/check_navigation.mjs','website/design-system/icons/icon.svg',
+  'website/scripts/check_destinations.py','website/content/link-destinations.json','website/tools/check_destinations.mjs','website/tools/site_server.mjs']
  files += ['website/content/principles.json','website/content/patterns.json','website/content/reference-architectures.json','website/content/leadership.json','website/content/career.json']
  files += ['website/scripts/static_figures.py','website/content/static-figures.json']
  files += ['website/content/code-pairs.json','website/content/code-kotlin-only.json','website/scripts/check_cs_code.py']
@@ -144,6 +145,10 @@ def check(source_root=None):
  navigation=json.loads((ux/'navigation.json').read_text())
  assert navigation['done'] and navigation['ok'] and not navigation['problems'] and navigation['pages']==len(build.PAGES)+2,'Navigation check missing or failed'
  assert min(navigation[k] for k in ('links','inPageLinks','clicks','barChecks','focusChecks','icons','formulas'))>0,'Navigation check did not run completely'
+ # Where links lead, compared with the reviewed mapping. The ANR proofs show that this run was able to fail.
+ places=json.loads((ux/'destinations.json').read_text())
+ assert places['done'] and places['ok'] and not places['problems'] and places['destinationsOpened']==len(build.PAGES)+2,'Link destination check missing or failed'
+ assert places['clicks'] and places['landings'] and len(places['proofs'])==3 and all(p['links'] and p['links']==p['caughtByLanding'] for p in places['proofs']),'Link destination check did not prove that it can fail'
  focused=json.loads((REVIEW/'merged-sync-browser.json').read_text())
  assert focused['done'] and all(p['ok'] for p in focused['pages'])
  deltas=json.loads((REVIEW/'render-deltas.json').read_text())['files']

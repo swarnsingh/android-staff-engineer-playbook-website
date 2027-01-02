@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import figure_maps
 import design_tokens
 import walkthrough
+import check_destinations
 import check_links
 import check_math
 # Designed figures that replace rendered Mermaid pictures, keyed by original diagram hash.
@@ -1012,6 +1013,7 @@ def build(skip_diagrams=False):
     design_gallery(asset_version)
     static_figures.check_coverage()
     check_links.require(OUT,BASE)
+    check_destinations.require(OUT,BASE)
     check_math.require(OUT,chapter_sources())
     # Rulebook §20 "Designed visuals only": no page may show a rendered Mermaid picture.
     mermaid_pages=sorted(str(f.relative_to(OUT)) for f in OUT.rglob('*.html') if re.search(r'<img data-(original|teaching)-diagram=',f.read_text()))
