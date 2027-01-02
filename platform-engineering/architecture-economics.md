@@ -116,7 +116,7 @@ This simple scenario calculation illustrates the real-options intuition; it is n
 
 Measure architecture in terms of its actual workload and user impact. Faster builds can unlock extra feedback cycles; startup, package size, memory, network use and offline reliability can affect both product and support outcomes. Cost per build, per successful release, per completed sync or per other useful unit can reveal efficiencies that raw spend hides, but define the denominator and segment data before comparing it.
 
-Reliability above required service objectives can have diminishing returns if it consumes capacity that users would value more elsewhere. SRE uses [service-level objectives and error budgets](../observability/slos.md) to make that tradeoff explicit. Do not use this principle to waive required safety, security or regulatory controls; those are constraints, and residual risks need owners and approval. Automation should reduce repetitive operational effort rather than merely transfer it to another team.
+Reliability above required service objectives can have diminishing returns if it consumes capacity that users would value more elsewhere. SRE uses [service-level objectives](../observability/slos.md) and [error budgets](../observability/error-budgets.md) to make that tradeoff explicit. Do not use this principle to waive required safety, security or regulatory controls; those are constraints, and residual risks need owners and approval. Automation should reduce repetitive operational effort rather than merely transfer it to another team.
 
 ## Observability: Evidence After the Decision
 

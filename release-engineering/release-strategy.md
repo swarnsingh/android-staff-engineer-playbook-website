@@ -231,7 +231,7 @@ The release halts (no further promotion) if:
 | Signal | Source |
 |---|---|
 | Crash-free users < threshold (e.g., 99.5%) | Firebase Crashlytics, Android Vitals |
-| User-perceived ANR rate exceeds the declared DAU-based gate (Play overall threshold: 0.47%) | Android Vitals; see [SLO definitions](../observability/slos.md#mobile-implementation-android) |
+| User-perceived ANR rate exceeds the declared DAU-based gate (Play overall threshold: 0.47%) | Android Vitals; see [Play stability metrics and thresholds](../observability/slos.md#mobile-implementation-android) |
 | Active P0 incident | PagerDuty / Opsgenie |
 | Compliance escalation (legal, security) | Manual flag in release tracking issue |
 | API breaking change on backend | Coordinated stop with backend team |

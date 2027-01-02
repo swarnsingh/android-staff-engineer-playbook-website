@@ -129,7 +129,7 @@ val webSocket = client.newWebSocket(request, listener)
 
 ## Relationship to Background Delivery
 
-FCM is a best-effort notification or invalidation channel, not a durable continuation of either stream. When no foreground feature/process owner needs the connection, close or suspend it according to product policy and use platform push only as a hint to reconcile authoritative state. Multi-window, picture-in-picture, calls, foreground services, and navigation between activities mean `Activity.onStop()` is not a universal boundary. See the [canonical lifecycle and FCM model](push-vs-poll-vs-sse-vs-websockets.md#2-the-battery-cost-of-websockets).
+FCM is a best-effort notification or invalidation channel, not a durable continuation of either stream. When no foreground feature/process owner needs the connection, close or suspend it according to product policy and use platform push only as a hint to reconcile authoritative state. Multi-window, picture-in-picture, calls, foreground services, and navigation between activities mean `Activity.onStop()` is not a universal boundary. The default socket lifecycle and FCM fallback are in [The Battery Cost of WebSockets](push-vs-poll-vs-sse-vs-websockets.md#2-the-battery-cost-of-websockets).
 
 ---
 

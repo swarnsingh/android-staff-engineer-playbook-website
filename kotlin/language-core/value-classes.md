@@ -56,7 +56,7 @@ Because `fun compute(x: UInt)` and `fun compute(x: Int)` would collide in byteco
 fun compute(x: Millis) { }
 ```
 
-For Java-facing APIs, choose deliberate @JvmName bridges or supported boxed exposure via experimental @JvmExposeBoxed / -Xjvm-expose-boxed (with the required opt-in) — and that choice is permanent per [binary-compatibility rules](../../android/kotlin-multiplatform/binary-compatibility-api-evolution.md), because switching between a value class and a regular class changes signatures and mangling.
+For Java-facing APIs, choose deliberate @JvmName bridges or supported boxed exposure via experimental @JvmExposeBoxed / -Xjvm-expose-boxed (with the required opt-in) — and treat that choice as permanent once published: switching between a value class and a regular class changes signatures and mangling, which breaks [binary compatibility](../../android/kotlin-multiplatform/binary-compatibility-api-evolution.md#compatibility-is-multidimensional) for already compiled callers.
 
 The standard library's `UInt`, `ULong`, `Duration` are value classes — which is why they interop awkwardly with Java and why `Duration` in a public Java-facing API is a review flag.
 

@@ -229,7 +229,7 @@ Read `userPerceivedAnrRate` from `anrRateMetricSet` through a validated adapter.
 
 Play's overall bad-behavior threshold is a **user-perceived ANR rate of 0.47% of daily active users**, with an 8% per-phone-model threshold. Exceeding it can reduce discoverability; this is not a session rate or an automatic app-removal rule. A 0.30% release gate is an example internal target, not a second Play threshold.
 
-Play currently counts input-dispatch timeouts in the user-perceived subset of ANRs. Use `userPerceivedAnrRate`, state the API's units, and compare cohorts/windows with sufficient fresh data; overall `anrRate` is a different numerator. See the canonical [SLO definitions](../observability/slos.md#mobile-implementation-android).
+Play currently counts input-dispatch timeouts in the user-perceived subset of ANRs. Use `userPerceivedAnrRate`, state the API's units, and compare cohorts/windows with sufficient fresh data; overall `anrRate` is a different numerator. See the canonical [Play stability metrics and thresholds](../observability/slos.md#mobile-implementation-android).
 
 ---
 

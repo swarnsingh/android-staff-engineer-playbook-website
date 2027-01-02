@@ -155,7 +155,7 @@ Optimize for the skimmer. Section headers should answer questions, not name topi
 
 | Weak | Strong |
 |---|---|
-| "ANRs are bad" | "User-perceived ANRs affect 0.8% of daily active users; Play's overall threshold is 0.47%; discoverability is at risk. See [SLO definitions](../observability/slos.md#mobile-implementation-android)." |
+| "ANRs are bad" | "User-perceived ANRs affect 0.8% of daily active users; Play's overall threshold is 0.47%; discoverability is at risk. See [Play stability metrics and thresholds](../observability/slos.md#mobile-implementation-android)." |
 | "This will be much faster" | "Cold start p95 drops from 1.8s to estimated 1.2s based on a prototype." |
 | "Many teams need this" | "Three teams (chat, feed, profile) have independently filed tickets for this." |
 
