@@ -1695,10 +1695,10 @@
   },
   {
     "path": "mobile-system-design/feature-flags-and-remote-config",
-    "diagram": "a841da022830f5b4",
+    "diagram": "ec12e554922e50ab",
     "number": 1,
     "title": "Reads come from memory; fetches never block them",
-    "caption": "At startup the repository loads the last valid disk snapshot and publishes an immutable in-memory FlagSet, so typed evaluation is synchronous. A background fetch is validated and persisted atomically; the activation policy either swaps it in live or leaves it on disk for the next session.",
+    "caption": "Launch loads the current scope’s stored values for synchronous reads. A fetch must validate, pass the scope and revision check, and commit to disk. Live changes can then reach readers. Session values wait for an activation boundary.",
     "sources": [
       "https://firebase.google.com/docs/remote-config/loading",
       "https://developer.android.com/kotlin/flow/stateflow-and-sharedflow"
@@ -1720,7 +1720,7 @@
         "id": "disk",
         "title": "Disk snapshot",
         "role": "storage",
-        "detail": "last valid"
+        "detail": "last accepted for scope"
       },
       {
         "id": "mem",
@@ -1758,6 +1758,15 @@
         "id": "policy",
         "title": "Activation policy",
         "role": "neutral"
+      },
+      {
+        "id": "accept",
+        "title": "Acceptance gate",
+        "detail": [
+          "current scope and",
+          "newer revision"
+        ],
+        "role": "runtime"
       }
     ],
     "edges": [
@@ -1793,8 +1802,8 @@
       },
       {
         "from": "validate",
-        "to": "persist",
-        "label": "valid"
+        "to": "accept",
+        "label": "valid snapshot"
       },
       {
         "from": "persist",
@@ -1804,22 +1813,21 @@
       {
         "from": "policy",
         "to": "mem",
-        "label": "live-safe"
+        "label": "live now or at boundary"
       },
       {
-        "from": "policy",
-        "to": "disk",
-        "label": "next session",
-        "style": "dashed"
+        "from": "accept",
+        "to": "persist",
+        "label": "accepts newer revision"
       }
     ]
   },
   {
     "path": "mobile-system-design/feature-flags-and-remote-config",
-    "diagram": "d68ec33e293a0f8c",
+    "diagram": "aae1e29aa96a8321",
     "number": 2,
     "title": "A StateFlow of immutable snapshots",
-    "caption": "Application.onCreate creates the FlagsRepository, which exposes the stored snapshot as a StateFlow that feature callers read. The background refresher fetches from the Flags API; the validator persists every valid response and swaps live-safe changes into the flow atomically.",
+    "caption": "Features read the repository’s StateFlow. Background responses pass validation and an acceptance check before the snapshot store can change. The active scope and its revision decide which response can be saved.",
     "sources": [
       "https://developer.android.com/kotlin/flow/stateflow-and-sharedflow",
       "https://developer.android.com/topic/libraries/architecture/datastore"
@@ -1840,7 +1848,8 @@
       {
         "id": "disk",
         "title": "Snapshot store",
-        "role": "storage"
+        "role": "storage",
+        "detail": "per-scope revision"
       },
       {
         "id": "flow",
@@ -1866,6 +1875,15 @@
       {
         "id": "validate",
         "title": "Validator",
+        "role": "runtime"
+      },
+      {
+        "id": "accept",
+        "title": "Acceptance gate",
+        "detail": [
+          "current scope and",
+          "newer revision"
+        ],
         "role": "runtime"
       }
     ],
@@ -1907,13 +1925,13 @@
       },
       {
         "from": "validate",
-        "to": "disk",
-        "label": "persists"
+        "to": "accept",
+        "label": "valid snapshot"
       },
       {
-        "from": "validate",
-        "to": "flow",
-        "label": "live-safe swap"
+        "from": "accept",
+        "to": "disk",
+        "label": "persists accepted revision"
       }
     ]
   },
@@ -1922,7 +1940,7 @@
     "diagram": "7180cde5527f302e",
     "number": 3,
     "title": "Cached first, fetched second, activated by policy",
-    "caption": "bootstrap() serves the last valid cached snapshot before any network call, so the app can evaluate synchronously. The background fetch is validated and persisted atomically; only a live-safe change is published to the running app, while a next-session change waits.",
+    "caption": "Cached values for the current scope are available before the fetch finishes. The repository publishes live changes only after accepting and saving a newer revision. The next-session subset takes effect at the foreground boundary.",
     "sources": [
       "https://firebase.google.com/docs/remote-config/loading"
     ],
@@ -1985,7 +2003,7 @@
       },
       {
         "at": "repo",
-        "label": "validate, choose activation policy"
+        "label": "validate, check scope and revision"
       },
       {
         "from": "repo",
@@ -1997,7 +2015,7 @@
           "app",
           "repo"
         ],
-        "text": "Live-safe: publish the new FlagSet. Next-session: keep the current snapshot."
+        "text": "After commit: publish live values. At the session boundary: also publish session values."
       }
     ]
   },
@@ -2306,8 +2324,8 @@
     "path": "mobile-system-design/analytics-sdk",
     "diagram": "33ac4b07c9b77e3a",
     "number": 1,
-    "title": "Queued events leave by ack, retry or deliberate drop",
-    "caption": "Feature code calls typed Analytics.track, and consent, validation, redaction and sampling run before the event enters a durable, bounded queue. The scheduler triggers the FlushWorker. A success deletes the acknowledged batch, and a retryable failure backs off. Some events are dropped on purpose: a 400 or 422 batch or a single oversized event that can never succeed, and the oldest low-priority events when the queue overflows.",
+    "title": "Generation checks protect admission and upload",
+    "caption": "Each event captures its identity, consent and generation. Interceptors prepare it, then the admission gate checks that the generation is current before queueing. The worker rechecks generation and consent at upload handoff. Acknowledgements settle delivered rows, and obsolete generations are purged.",
     "sources": [
       "https://developer.android.com/topic/libraries/architecture/workmanager",
       "https://developer.android.com/training/data-storage/room"
@@ -2391,7 +2409,7 @@
       {
         "from": "policy",
         "to": "queue",
-        "label": "enqueues"
+        "label": "enqueue if generation current"
       },
       {
         "from": "queue",
@@ -2406,7 +2424,7 @@
       {
         "from": "worker",
         "to": "api",
-        "label": "sends batch"
+        "label": "upload if still eligible"
       },
       {
         "from": "api",
@@ -2443,8 +2461,8 @@
     "path": "mobile-system-design/analytics-sdk",
     "diagram": "259c7fb28f43f33a",
     "number": 2,
-    "title": "An interceptor chain guards the queue",
-    "caption": "Every feature calls one Analytics API, and its interceptor chain applies the consent gate, schema validation, PII redaction and sampling before an event reaches the Room queue. The FlushScheduler and FlushWorker then send batches to the API.",
+    "title": "From captured context to an admitted event",
+    "caption": "Every feature calls one Analytics API. The interceptor chain filters against captured consent and prepares the event. The generation must still be current before queue admission, and the worker checks eligibility again at the network handoff.",
     "sources": [
       "https://developer.android.com/training/data-storage/room",
       "https://developer.android.com/topic/libraries/architecture/workmanager"
@@ -2543,22 +2561,22 @@
       {
         "from": "consent",
         "to": "queue",
-        "label": "admits"
+        "label": "pass prepared event"
       },
       {
         "from": "validate",
         "to": "queue",
-        "label": "admits"
+        "label": "pass prepared event"
       },
       {
         "from": "redact",
         "to": "queue",
-        "label": "admits"
+        "label": "pass prepared event"
       },
       {
         "from": "sample",
         "to": "queue",
-        "label": "admits"
+        "label": "pass prepared event"
       },
       {
         "from": "queue",
@@ -2776,13 +2794,14 @@
   },
   {
     "path": "mobile-system-design/file-downloader",
-    "diagram": "8a81263f4b5132df",
+    "diagram": "cc0480d6e4cf6385",
     "number": 1,
     "title": "Durable from enqueue to final file",
-    "caption": "The queue and chunk progress live in Room, so a killed process can resume verified work. That needs Range support and a strong ETag; without them, the download restarts from zero. The final file appears only through an atomic assembly and rename, so a partial file is never presented as complete.",
+    "caption": "Room records the destination reservation, chunk progress and publication state. Range support with a strong ETag allows a later run to resume partially downloaded bytes. Verify the private stage before the final atomic move.",
     "sources": [
       "https://developer.android.com/topic/libraries/architecture/workmanager",
-      "https://www.rfc-editor.org/rfc/rfc9110#section-14.2"
+      "https://www.rfc-editor.org/rfc/rfc9110#section-14.2",
+      "https://developer.android.com/reference/java/nio/file/Files"
     ],
     "kind": "map",
     "nodes": [
@@ -2799,7 +2818,8 @@
       {
         "id": "queue",
         "title": "Durable Room queue",
-        "role": "storage"
+        "role": "storage",
+        "detail": "reserves destination"
       },
       {
         "id": "work",
@@ -2819,8 +2839,9 @@
       },
       {
         "id": "asm",
-        "title": "Atomic assembly / rename",
-        "role": "runtime"
+        "title": "Private assembly",
+        "role": "runtime",
+        "detail": "verifies staged bytes"
       },
       {
         "id": "final",
@@ -2862,19 +2883,20 @@
       {
         "from": "asm",
         "to": "final",
-        "label": "produces"
+        "label": "publishes by atomic move"
       }
     ]
   },
   {
     "path": "mobile-system-design/file-downloader",
-    "diagram": "3a9aa36716638eb1",
+    "diagram": "8cdf7890664dd7db",
     "number": 2,
     "title": "One worker, bounded chunks",
-    "caption": "One worker owns the download’s state and fans out to a bounded set of chunks. Assembly begins only after every required chunk has passed validation.",
+    "caption": "One worker owns the transfer and fans out to bounded parallel chunks. The assembler verifies the staged output. The ledger records its digest before the atomic move so completion can be recovered.",
     "sources": [
       "https://developer.android.com/topic/libraries/architecture/workmanager",
-      "https://www.rfc-editor.org/rfc/rfc9110#section-14.2"
+      "https://www.rfc-editor.org/rfc/rfc9110#section-14.2",
+      "https://developer.android.com/reference/java/nio/file/Files"
     ],
     "kind": "map",
     "layout": "layers",
@@ -2892,7 +2914,8 @@
       {
         "id": "queue",
         "title": "Room queue",
-        "role": "storage"
+        "role": "storage",
+        "detail": "reserves destination"
       },
       {
         "id": "sched",
@@ -2922,8 +2945,9 @@
       },
       {
         "id": "asm",
-        "title": "Assembler",
-        "role": "runtime"
+        "title": "Private assembly",
+        "role": "runtime",
+        "detail": "verifies staged bytes"
       },
       {
         "id": "final",
@@ -2985,7 +3009,7 @@
       {
         "from": "asm",
         "to": "final",
-        "label": "produces"
+        "label": "publishes by atomic move"
       }
     ]
   },
@@ -4836,7 +4860,7 @@
     "diagram": "761606cdbc2cbed1",
     "number": 2,
     "title": "One session coordinates route progress",
-    "caption": "The ViewModel delegates location, routing and region storage to separate components. The navigation session coordinates guidance and the foreground service keeps user-started navigation visible.",
+    "caption": "The ViewModel delegates location, routing and region storage. The foreground service wakes a single navigation controller, which claims the latest durable command and resumes its saved progress.",
     "sources": [
       "https://maplibre.org/maplibre-native/android/examples/data/PMTiles/",
       "https://developer.android.com/develop/sensors-and-location/location",
@@ -5473,7 +5497,7 @@
     "diagram": "85c18ccdb83965ad",
     "number": 2,
     "title": "The checkout observes one durable answer",
-    "caption": "The repository coordinates the provider and backend, while Room holds owner-scoped intent state. Server revisions order updates before the ViewModel renders them.",
+    "caption": "Room holds owner-scoped preparation by order before an intent is known. After the backend confirms an attempt, revision-ordered updates power the same checkout view.",
     "sources": [
       "https://docs.stripe.com/payments/accept-a-payment?payment-ui=mobile&platform=android",
       "https://docs.stripe.com/payments/paymentintents/lifecycle",
@@ -5519,7 +5543,7 @@
       },
       {
         "id": "Room",
-        "title": "Payment intent state log",
+        "title": "Checkout state log",
         "detail": "Durable data",
         "role": "storage"
       }
@@ -5553,7 +5577,7 @@
       {
         "from": "Repo",
         "to": "Room",
-        "label": "persists intent state"
+        "label": "saves preparation and status"
       },
       {
         "from": "API",
@@ -5587,7 +5611,7 @@
     "diagram": "84691b598d7a5a5d",
     "number": 3,
     "title": "A successful SDK callback still needs reconciliation",
-    "caption": "The app commits recovery state before presenting the SDK. A signed webhook updates the backend, and a status request determines what the app can safely show.",
+    "caption": "Persist preparation before creating an intent. If creation is unresolved, restart can reconcile by order. For a known intent, save recovery state before opening PaymentSheet and query the backend for the confirmed outcome.",
     "sources": [
       "https://docs.stripe.com/payments/accept-a-payment?payment-ui=mobile&platform=android",
       "https://docs.stripe.com/payments/paymentintents/lifecycle",
@@ -5631,6 +5655,10 @@
         "label": "biometric check"
       },
       {
+        "at": "App",
+        "label": "record order preparation"
+      },
+      {
         "from": "App",
         "to": "API",
         "label": "create intent + key"
@@ -5649,6 +5677,10 @@
         "from": "API",
         "to": "App",
         "label": "intent"
+      },
+      {
+        "at": "App",
+        "label": "commit confirming state"
       },
       {
         "from": "App",
@@ -5677,7 +5709,7 @@
     "diagram": "7146071e37690cda",
     "number": 1,
     "title": "Entitlement comes from verified purchase state",
-    "caption": "The app sends its purchase token to the entitlement service. Play notifications trigger verification, and the verified entitlement store determines access.",
+    "caption": "The app sends its token to the entitlement service. Play notifications trigger backend verification, and a verified purchase is required for first access. A bounded offline cache can carry forward an earlier backend grant.",
     "sources": [
       "https://developer.android.com/google/play/billing/security",
       "https://developer.android.com/google/play/billing/lifecycle/subscriptions",

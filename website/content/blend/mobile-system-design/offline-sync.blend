@@ -11,6 +11,8 @@
      dirty clears only when no op for the note remains; a conflict removes the note's queued ops, already kept in the conflict copy).
      Source PR #87 clarified that the worker drains sendable batches in the same run and retries only when the run cannot continue. -->
 
+<!-- Revised against source PR #88. -->
+
 <!-- @after 7. Deep Dive: Outbox + Conflict Resolution (15 min) :: animation -->
 ### Replay the outbox after the network returns
 
@@ -67,7 +69,7 @@
   },
   {
     "label": "Keep both copies",
-    "caption": "In the same transaction, the worker removes every queued op for n_51; here there is only the one the server rejected. The resolver saves the local copy as a conflict copy, accepts the server state and adds an entry to the Conflicts inbox.",
+    "caption": "In the same transaction, the worker archives the rejected edit and the local snapshot in the Conflicts inbox, then removes the queued row. It applies server version 5 because the app has no newer version for this note.",
     "state": {"notes": "warn", "outbox": "done"},
     "text": {"notesV": "n_51 = server v5 · local kept as conflict copy", "outboxV": "empty", "uiV": "Conflicts inbox: 1", "eventV": "nothing silently destroyed"},
     "visuals": {"outbox": {"count": 0}}
@@ -86,6 +88,6 @@
 - **Room is the only thing the UI reads.** Each edit writes the note and its outbox op in one transaction.
 - **WorkManager drains the outbox; sweeps back it up.** Persisted work survives app restarts and reboots. The enqueue is outside the Room transaction, so a foreground check and a periodic sweep reschedule the push for rows left behind.
 - **Every op, deletes included, carries a stable `clientId`.** The server dedupes on it, so a replay never applies twice.
-- **`baseVersion` exposes conflicts.** The losing copy is kept and surfaced, never silently dropped.
+- **Keep the conflict evidence.** Archive ordered edits and deletes, with a local note snapshot when available. A late ack settles its own operation without overwriting a newer version or rebasing across it.
 - **Pull only deltas, over an opaque `nextToken`.** On `TOKEN_EXPIRED`, wipe the token, not the database, then run a paginated full pull.
-- **Deletes are tombstones.** They stay about 30 days, so other devices can pull them.
+- **Guard against stale pages and resurrection.** Commit pulled changes with their cursor only if the starting cursor is still current. Preserve a local version floor for deletes even if the tombstone row is compacted.
