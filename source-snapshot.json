@@ -18,7 +18,7 @@
     "kotlin/language-core/functions.md": "87f79028fd5e137c2441c90e880909491209c99aa08d8c34720916eba2cd1218",
     "kotlin/language-core/null-safety.md": "aecb96470f7ac91752412da11cf894c4aa23cfd68dd260f975918d65d985fd30",
     "kotlin/language-core/sealed-classes.md": "e0b85787744bbd8be47c28c5d85b2cc289a8bc2c5923e0a1bdb9fad3e699ea2b",
-    "kotlin/language-core/value-classes.md": "b1207e82e6e346e9e0c3849ec671d2d1891ef7656f96599a21e1c6a261355867",
+    "kotlin/language-core/value-classes.md": "1ff553b51edadbff4b8ad265532bb627974d32f49a337eb8713cf93111a5df6d",
     "kotlin/language-core/variables.md": "5af95f6922a1d302ba8b91d01f36176f21a72e4bda5a66652d774e4dceef412c",
     "kotlin/runtime-and-jvm/bytecode.md": "428f89fbf8dd023f353a079caa22ce4f527905c5e34a5d15982f8504b3f5f77c",
     "kotlin/runtime-and-jvm/jvm-interop.md": "d53aa600222fd7aac777fc881694b8d6f70e8f718127373682226f1c18a5856c",
@@ -171,7 +171,7 @@
   "platform-engineering_sha256": {
     "platform-engineering.md": "99ec7eb92c34ca7ff6cdea78d49f2860dc40c9c9038802d74092b85e7ef837da",
     "platform-engineering/ai-assisted-engineering.md": "751abbd496b617ad0021e5db65fcfc05803963eaf05f48c5b9ba2604dbe24f81",
-    "platform-engineering/architecture-economics.md": "9a603fd72721168109c152b55ae9a34275d9bc413e4b704bdb1cb43c411073d1",
+    "platform-engineering/architecture-economics.md": "2c19134d3fd0b9ebb472364bb39344dc7c84475cde0b65bd7b0e536604181ec4",
     "platform-engineering/build-graph-scaling.md": "81fda020b620ba8a4573a50c7a789dbde43c97740d4d8668caa692901df73631",
     "platform-engineering/custom-lint-and-static-analysis.md": "b98cea0a7fe8055745839532b1d3a5977b7650c8ffea41d1cbf57c776c2570c1",
     "platform-engineering/design-systems-architecture.md": "f6c09b15e39e2ce829a4fcf4e07cd38f7ee767d01908689ee926db8342dfeeb9",
@@ -206,7 +206,7 @@
     "mobile-system-design/payment-flow.md": "bcde0d2eb32aabebeb25ca0b5b6e4d47d5ced98428d46d55c3b93a19720ef29c",
     "mobile-system-design/performance.md": "588f5a4cbd6429f63125e19bb57951d76b07b767b3c65a5026961798b0583987",
     "mobile-system-design/play-billing-and-subscriptions.md": "61d8459fc0907ca0528f92ffbf98f54cdeac22cb0784340da895f3925f43427e",
-    "mobile-system-design/push-notifications.md": "0af6dcaf6b7f8b4f66a2b102bf522b7e0542deff864013cb2a59d8ebedcc3f28",
+    "mobile-system-design/push-notifications.md": "dbc7dae65b019ab8b4ba6696576f7c648cc0bea80d7db69764fd47bf55f4cb98",
     "mobile-system-design/ride-hailing.md": "9fc1e058eea2a41ab99b48edf1c1932f937c7768e958e41597883b04e14d2788",
     "mobile-system-design/search.md": "6c3db0436f12fb5c435bc5e5e38293a3f48c54dd19969bac4b631a2836b4a431",
     "mobile-system-design/security-and-privacy.md": "baa7377b1ebc5f7abb160eb7a383f73d906fa4138e74db959b22f9c467d95e6f",
@@ -236,7 +236,7 @@
   },
   "observability_link_targets_reference_commit": "7666569cf77db7616d43f05cf041c438cb947035",
   "observability_link_targets_sha256": {
-    "release-engineering/crash-rate-gating.md": "2c74df38baf113f44c3c4a6825f7bc38096dcc693a83132dde9e6a807094be2a",
+    "release-engineering/crash-rate-gating.md": "b85d6f61e4be8d8df41d7efc1d82ada2dfe7c157bd1c7d9b226fe24f75681af7",
     "milestones.md": "d9ae3db8f33ee9b47b66833766a90fc608af7d63e8f81472a3c5c89be446dd95"
   },
   "mobile-system-design_authentication_reference_commit": "fb8354edb079e901edf18710ca9388a124712a5b",
@@ -264,20 +264,20 @@
     "method": "Exact Git blob bytes verified against the pinned source tree; SHA-256 over raw bytes."
   },
   "backend-for-mobile_sha256": {
-    "backend-for-mobile.md": "a613c353934a0449bc6ecd1886835482761dae81c607a2f486aa091aff866367",
+    "backend-for-mobile.md": "c4549a53162515c0f6d3d8f79e77ad0fa1b0fca80d31bd91f9fb2ea10aad7edb",
     "backend-for-mobile/api-design-for-mobile.md": "e70d585cbd218ece3794d4515fb322e16065999c59b5c77813ca91b07c37c397",
     "backend-for-mobile/bff-pattern.md": "617126289a418287ee6d73d29d6be96224e4113012ec37a33752b749b238ffb4",
     "backend-for-mobile/data-formats.md": "5567a911693c5627c4d7f8050cb005f07614376855c5e0ceb3d7de496ca579f0",
     "backend-for-mobile/graphql-vs-rest.md": "f9d8c9d5b5d550449b4400c8d5c83c866badb65472b766c98d04c79ba3ee48e8",
     "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets.md": "582f3c04f538510ca3bdea9282e263d7fd1cd27c3e54213eec256789ce5feb49",
     "backend-for-mobile/rate-limiting.md": "6ee4a5423ff325fd865dad90393c91a2e2d700bc9961ac3ecf7ea9deb7d07db0",
-    "backend-for-mobile/sse-vs-websockets.md": "32e4540296a33223466c21a01a49d2133325975af702fb7b501dd328b02f6008",
+    "backend-for-mobile/sse-vs-websockets.md": "25cdc5e03a7e516e7f5e001d2f7f8284b4fcfddb4745606ddf625c5985ae37b8",
     "backend-for-mobile/transport-protocols.md": "30bb700dda07cd6ae826a1c1fcacffcca8f8bc6e91ea9a41ce9555be7a88a9e8"
   },
   "backend-for-mobile_provenance": {
     "repository": "https://github.com/swarnsingh/android-staff-engineer-playbook",
-    "commit": "6a6dc1a58e4c31438c1c2453f805d0565e1d2adb",
-    "source_pr": 88,
+    "commit": "2cbc8b29cc0269e4571afc8a1a30cf65a92291cc",
+    "source_pr": 89,
     "scope": "Complete tree index and chapters at merged source main.",
     "method": "Exact Git blob bytes verified against the pinned source tree; SHA-256 over raw bytes."
   },
@@ -314,21 +314,21 @@
     "release-engineering/app-bundles.md": "8e4200774c42d93d9b520f0a9ea4311e6727fbb8ecce9bddffb1f23bddb8f42d",
     "release-engineering/ci-cd-for-mobile.md": "88a1770e865d2e36b634024999bf20053d3b4c96c4b46a5d8ebaada04e2afc53",
     "release-engineering/code-signing.md": "2a5853be4cdb58a884a92a2787942d335421d8240a910b78b8f4e48119f45d2e",
-    "release-engineering/crash-rate-gating.md": "2c74df38baf113f44c3c4a6825f7bc38096dcc693a83132dde9e6a807094be2a",
+    "release-engineering/crash-rate-gating.md": "b85d6f61e4be8d8df41d7efc1d82ada2dfe7c157bd1c7d9b226fe24f75681af7",
     "release-engineering/kill-switches.md": "c284b7be3c2edcfc9e93571e72e13e1fae1d261aba3f3ff3563d2ccbaa1b78eb",
     "release-engineering/play-store-internals.md": "2e17fc47e29ed36dbec42e0d049f5528d6bdc20a88b0aca6e11eb796590e48e7",
-    "release-engineering/release-strategy.md": "6b3d49712ad4aca629296ff13594295f8e58296f2c82809b4cdb3a97a5571f7d",
+    "release-engineering/release-strategy.md": "34398a911c3e52f874f11504c2a66d6bbee89e7df9269bf80efca2d8b36703a0",
     "release-engineering/staged-rollouts.md": "1c6efb2265ca1513f0bd2bd4f052ca58e15ae754268fc73f60b7587113489954"
   },
   "release-engineering_provenance": {
     "repository": "https://github.com/swarnsingh/android-staff-engineer-playbook",
-    "commit": "6a6dc1a58e4c31438c1c2453f805d0565e1d2adb",
-    "source_pr": 88,
+    "commit": "2cbc8b29cc0269e4571afc8a1a30cf65a92291cc",
+    "source_pr": 89,
     "scope": "Complete tree index and chapters at merged source main.",
     "method": "Exact Git blob bytes verified against the pinned source tree; SHA-256 over raw bytes."
   },
   "observability_link_targets_file_commits": {
-    "release-engineering/crash-rate-gating.md": "fb8354edb079e901edf18710ca9388a124712a5b",
+    "release-engineering/crash-rate-gating.md": "2cbc8b29cc0269e4571afc8a1a30cf65a92291cc",
     "milestones.md": "88997b3342b3dd08f574e52a3c14af8f60e1b48f"
   },
   "principles_sha256": {
@@ -398,14 +398,14 @@
     "career/scope-and-ambiguity.md": "24b3638a5790cb74cbead9c1459bee4be654036cad3de46b280d89d3ab6c29c2",
     "career/senior-to-staff-progression.md": "08151a6920203970f44a4bcc7f091bec751ceb1f30c6cfad60752297bf5492d5",
     "career/technical-leadership.md": "00ad13cc6a226fd7b28a86d0abb89da8173764d782b180abef7b00b31357c5b8",
-    "career/writing-rfcs.md": "232c61d6837da35f9d77c7eee8df54437dfb90456bec30b887409d82ae8b3274"
+    "career/writing-rfcs.md": "8026b3abdf356d1daf5587a903360e5abfd4ae4259e842341db23e5ea29eefe5"
   },
   "career_provenance": {
     "repository": "https://github.com/swarnsingh/android-staff-engineer-playbook",
-    "commit": "cb00e5db64f9141bc2936395693bffc20a7cffaf",
-    "source_pr": 86,
-    "scope": "Exact tree index and chapters at merged source main after the December currency audit.",
-    "method": "Exact git show bytes from merged main; SHA-256 over raw bytes."
+    "commit": "2cbc8b29cc0269e4571afc8a1a30cf65a92291cc",
+    "source_pr": 89,
+    "scope": "Complete tree index and chapters at merged source main.",
+    "method": "Exact Git blob bytes verified against the pinned source tree; SHA-256 over raw bytes."
   },
   "leadership_sha256": {
     "leadership.md": "32d3c071256bec635b8e0ed0923ee8f391ca7e2cfd1330105f909abc10d4afaf",
@@ -425,8 +425,8 @@
   },
   "kotlin_provenance": {
     "repository": "https://github.com/swarnsingh/android-staff-engineer-playbook",
-    "commit": "6a6dc1a58e4c31438c1c2453f805d0565e1d2adb",
-    "source_pr": 88,
+    "commit": "2cbc8b29cc0269e4571afc8a1a30cf65a92291cc",
+    "source_pr": 89,
     "scope": "Complete tree index and chapters at merged source main.",
     "method": "Exact Git blob bytes verified against the pinned source tree; SHA-256 over raw bytes."
   },
@@ -453,15 +453,15 @@
   },
   "platform-engineering_provenance": {
     "repository": "https://github.com/swarnsingh/android-staff-engineer-playbook",
-    "commit": "cb00e5db64f9141bc2936395693bffc20a7cffaf",
-    "source_pr": 86,
-    "scope": "Exact tree index and chapters at merged source main after the December currency audit.",
-    "method": "Exact git show bytes from merged main; SHA-256 over raw bytes."
+    "commit": "2cbc8b29cc0269e4571afc8a1a30cf65a92291cc",
+    "source_pr": 89,
+    "scope": "Complete tree index and chapters at merged source main.",
+    "method": "Exact Git blob bytes verified against the pinned source tree; SHA-256 over raw bytes."
   },
   "mobile-system-design_provenance": {
     "repository": "https://github.com/swarnsingh/android-staff-engineer-playbook",
-    "commit": "6a6dc1a58e4c31438c1c2453f805d0565e1d2adb",
-    "source_pr": 88,
+    "commit": "2cbc8b29cc0269e4571afc8a1a30cf65a92291cc",
+    "source_pr": 89,
     "scope": "Complete tree index and chapters at merged source main.",
     "method": "Exact Git blob bytes verified against the pinned source tree; SHA-256 over raw bytes."
   },

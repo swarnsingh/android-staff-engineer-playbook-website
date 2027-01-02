@@ -468,6 +468,7 @@
   "canonical sampling contract": "observability/tracing # Sampling contract",
   "canonical step-up contract": "security/auth-on-mobile # 6. Biometric Step-Up",
   "capstone rubrics": "leadership/staff-engineering-capstones",
+  "Chat Messaging: Local Storage": "mobile-system-design/chat-messaging # 6. Local Storage (Room as Single Source of Truth)",
   "Compose Stability": "android/compose/stability",
   "Concurrency & Memory Model": "android/kotlin-multiplatform/production/concurrency-and-memory",
   "Context Parameters": "kotlin/version-updates/kotlin-2-4-update # Context parameters are Stable",
@@ -517,6 +518,7 @@
   "offline sync write path": "mobile-system-design/offline-sync # Write path (online or offline, same code)",
   "offline-sync in worked design problems": "mobile-system-design/offline-sync",
   "Performance as a non-functional requirement": "mobile-system-design/performance",
+  "Play stability metrics and thresholds": "observability/slos # Mobile Implementation (Android)",
   "player-as-platform architecture": "android/media/media3-player-architecture",
   "predictive back behavior": "android/architecture/navigation",
   "Privacy Sandbox: Rise, Retirement & What Replaces It": "security/privacy-sandbox",
@@ -549,6 +551,7 @@
   "Swift Interop & SKIE": "android/kotlin-multiplatform/tooling/swift-interop",
   "Telemetry purpose and governance matrix": "observability/telemetry-taxonomy",
   "Test Lab migration guidance": "release-engineering/ci-cd-for-mobile # 7. UI Tests on Firebase Test Lab",
+  "The Battery Cost of WebSockets": "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets # 2. The Battery Cost of WebSockets",
   "the extension of existing SMS OTP protections to WebOTP": "android/os-internals/broadcast-receivers",
   "View Interop & Compose Migration": "android/compose/view-interop-and-migration",
   "ViewModels": "android/architecture/viewmodel",
@@ -612,6 +615,7 @@
    "Kotlin 2.4 update": "kotlin/version-updates/kotlin-2-4-update # Context parameters are Stable"
   },
   "kotlin/language-core/value-classes": {
+   "binary compatibility": "android/kotlin-multiplatform/binary-compatibility-api-evolution # Compatibility Is Multidimensional",
    "release digest": "kotlin/version-updates/kotlin-2-5-update"
   },
   "mobile-system-design/authentication": {
@@ -656,14 +660,5 @@
    "Reference Architecture": "reference-architectures"
   }
  },
- "review": [
-  {"page": "backend-for-mobile/sse-vs-websockets", "label": "canonical lifecycle and FCM model", "goes_to": "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets # 2. The Battery Cost of WebSockets", "why": "The section name speaks about battery cost, not about a lifecycle or FCM model."},
-  {"page": "kotlin/language-core/value-classes", "label": "binary-compatibility rules", "goes_to": "android/kotlin-multiplatform/binary-compatibility-api-evolution", "why": "The sentence is about value classes, which the target chapter never mentions."},
-  {"page": "career/writing-rfcs", "label": "SLO definitions", "goes_to": "observability/slos # Mobile Implementation (Android)", "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite."},
-  {"page": "release-engineering/crash-rate-gating", "label": "SLO definitions", "goes_to": "observability/slos # Mobile Implementation (Android)", "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite."},
-  {"page": "release-engineering/release-strategy", "label": "SLO definitions", "goes_to": "observability/slos # Mobile Implementation (Android)", "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite."},
-  {"page": "mobile-system-design/push-notifications", "label": "Chat Messaging", "goes_to": "mobile-system-design/chat-messaging # 6. Local Storage (Room as Single Source of Truth)", "why": "The label names the whole lesson, but the link opens its section on local storage."},
-  {"page": "backend-for-mobile", "label": "Transport Protocols (REST / gRPC / GraphQL)", "goes_to": "backend-for-mobile/transport-protocols", "why": "The label promises GraphQL, which the target chapter never mentions. GraphQL has its own chapter."},
-  {"page": "platform-engineering/architecture-economics", "label": "service-level objectives and error budgets", "goes_to": "observability/slos", "why": "The label names two topics. Error budgets have their own chapter, observability/error-budgets."}
- ]
+ "review": []
 }

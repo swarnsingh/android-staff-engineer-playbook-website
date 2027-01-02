@@ -116,7 +116,7 @@ POST https://fcm.googleapis.com/v1/projects/<project-id>/messages:send
 
 > **We send `data` messages, not `notification` messages.** The client decides whether and how to show a notification (mute settings, in-app banner, etc.).
 
-For account-scoped pushes, the backend sets `recipientId` to the intended account. The service drops a missing or mismatched recipient before dispatching, including while signed out. See [Chat Messaging](chat-messaging.md#6-local-storage-room-as-single-source-of-truth) for the account cleanup flow.
+For account-scoped pushes, the backend sets `recipientId` to the intended account. The service drops a missing or mismatched recipient before dispatching, including while signed out. See the sign-out flow in [Chat Messaging: Local Storage](chat-messaging.md#6-local-storage-room-as-single-source-of-truth) for account cleanup.
 
 ### Categories → channels
 

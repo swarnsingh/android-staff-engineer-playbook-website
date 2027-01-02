@@ -1,0 +1,46 @@
+{
+  "done": true,
+  "ok": true,
+  "base": "/android-staff-engineer-playbook-website/",
+  "links": 12833,
+  "matched": 12833,
+  "flaggedLinks": 0,
+  "clicks": 4059,
+  "places": {
+    "brand": 299,
+    "breadcrumb": 299,
+    "text": 1857,
+    "previous or next": 550,
+    "footer": 299,
+    "start button": 32,
+    "phase card": 59,
+    "step bar": 348,
+    "topic list start": 17,
+    "topic list": 299
+  },
+  "landings": 673,
+  "destinationsOpened": 301,
+  "review": [],
+  "unreviewed": [],
+  "proofs": [
+    {
+      "how": "the address in the page is wrong",
+      "links": 13,
+      "caughtByAddress": 13,
+      "caughtByLanding": 13
+    },
+    {
+      "how": "the address is right but a script sends the click elsewhere",
+      "links": 13,
+      "caughtByAddress": 13,
+      "caughtByLanding": 13
+    },
+    {
+      "how": "the address is right but another chapter is served there",
+      "links": 13,
+      "caughtByAddress": "not possible",
+      "caughtByLanding": 13
+    }
+  ],
+  "problems": []
+}
