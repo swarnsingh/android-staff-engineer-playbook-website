@@ -7,6 +7,6 @@
 
 - Give each backend creation attempt a durable record and stable provider key. Keep an ambiguous create pending while the backend reconciles it, even when no intent ID came back.
 - Bind preparation, reconciliation, credentials and poll work to one immutable owner.
-- Persist the order-level preparation before creating an intent, then persist CONFIRMING before an explicit user action presents PaymentSheet.
+- When the user chooses to pay, record the order before intent creation and write CONFIRMING before opening PaymentSheet. A resume check can recover status without opening the sheet.
 - Apply backend revisions atomically and render Room. A stale response or another call’s timeout must not undo a known result.
 - After restart, look up unresolved creations by order and reconcile known non-terminal attempts by intent. Offer continuation for required action and keep pending UX while processing.

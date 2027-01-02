@@ -1763,7 +1763,7 @@
         "id": "accept",
         "title": "Acceptance gate",
         "detail": [
-          "current scope and",
+          "same scope instance",
           "newer revision"
         ],
         "role": "runtime"
@@ -1827,7 +1827,7 @@
     "diagram": "aae1e29aa96a8321",
     "number": 2,
     "title": "A StateFlow of immutable snapshots",
-    "caption": "Features read the repository’s StateFlow. Background responses pass validation and an acceptance check before the snapshot store can change. The active scope and its revision decide which response can be saved.",
+    "caption": "Features read the repository’s StateFlow. Background responses pass validation and an acceptance check before the snapshot store can change. Only a reply from the current scope instance with a newer revision can be saved, even after returning to the same account.",
     "sources": [
       "https://developer.android.com/kotlin/flow/stateflow-and-sharedflow",
       "https://developer.android.com/topic/libraries/architecture/datastore"
@@ -1881,7 +1881,7 @@
         "id": "accept",
         "title": "Acceptance gate",
         "detail": [
-          "current scope and",
+          "same scope instance",
           "newer revision"
         ],
         "role": "runtime"
