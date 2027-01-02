@@ -30,6 +30,8 @@ The inversion matters architecturally: SQLDelight makes SQL the source of truth,
 
 ### Setting Up SQLDelight
 
+This example uses SQLDelight 2.3.2 for the Gradle plugin, both platform drivers, and `coroutines-extensions`. The Android and Native driver constructors below take a synchronous `SqlSchema<QueryResult.Value<Unit>>`. Keep synchronous generation so the generated `AppDatabase.Schema` matches both constructors. [SQLDelight multiplatform setup](https://sqldelight.github.io/sqldelight/2.3.2/multiplatform_sqlite/) · [Generation mode](https://sqldelight.github.io/sqldelight/2.3.2/android_sqlite/gradle/#generateasync)
+
 **Dependencies (`build.gradle.kts`):**
 ```kotlin
 plugins {
@@ -40,8 +42,7 @@ sqldelight {
     databases {
         create("AppDatabase") {
             packageName.set("com.example.db")
-            // Generate Flow extensions for reactive queries
-            generateAsync.set(true)
+            generateAsync.set(false)
         }
     }
 }
@@ -148,8 +149,13 @@ interface ProductQueries {
 
 ### Using SQLDelight with Flow (Reactive Queries)
 
+`asFlow()` and `mapToList()` come from `coroutines-extensions` and work with the synchronous queries generated above. Run blocking one-shot reads and transactions on the I/O dispatcher as shown. [SQLDelight coroutines](https://sqldelight.github.io/sqldelight/2.3.2/android_sqlite/coroutines/)
+
 ```kotlin
 // shared/src/commonMain/kotlin/com/example/data/ProductRepository.kt
+
+import app.cash.sqldelight.coroutines.asFlow
+import app.cash.sqldelight.coroutines.mapToList
 
 class ProductRepository(private val database: AppDatabase) {
     

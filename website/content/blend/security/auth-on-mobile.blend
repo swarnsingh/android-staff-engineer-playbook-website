@@ -290,3 +290,8 @@ Use an external user agent and the registered redirect contract. PKCE binds code
 ### Local retirement and remote revocation have different completion rules
 
 The source vault contract atomically rejects replacement after invalidation. Retire captured-session work and data without clearing a newer account. Best-effort revocation is not proof of account-wide logout; use the provider’s server session/revocation contract for that guarantee.
+
+<!-- @after 6. Biometric Step-Up :: staff -->
+### Test step-up after enrollment changes
+
+A user may still have a valid session when their biometric-only, per-use signing key becomes invalid. Exercise the recovery path with an active session and a newly enrolled biometric. Require the account’s reauthentication flow before registering a replacement key. See [biometric-bound keys](key-management.md#5-biometric-bound-keys).

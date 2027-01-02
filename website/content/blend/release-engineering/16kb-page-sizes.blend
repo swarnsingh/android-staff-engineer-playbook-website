@@ -2,10 +2,10 @@
 <!-- @opening -->
 <p class="story-lead">The app starts on a 4 KB device but a bundled native dependency fails on a 16 KB configuration. A successful package-alignment check cannot establish that every native allocation assumption is safe.</p>
 
-<!-- @before 3. The two alignment requirements :: guide -->
+<!-- @before 3. ELF and APK alignment :: guide -->
 ### Keep three forms of evidence
 
-Check ELF load-segment alignment, alignment of uncompressed libraries in the APK, and runtime behavior with the actual page size. Inspect transitive libraries in the delivered artifact, not only your own source. The official page currently lists 1 February 2027 for the relevant Play update requirement; runtime compatibility matters before that date. [Current 16 KB guidance](https://developer.android.com/guide/practices/page-sizes).
+Check the linked libraries, the APK packaging and the runtime separately. In the native inspection, look at both LOAD alignment and the end of GNU_RELRO where it shares a writable LOAD with writable data that follows. The sample CI script verifies LOAD and ZIP alignment. Inspect RELRO separately. Inspect transitive libraries in the delivered artifact, not only your own source. The official page currently lists 1 February 2027 for the relevant Play update requirement; runtime compatibility matters before that date. [Current 16 KB guidance](https://developer.android.com/guide/practices/page-sizes).
 
 <!-- @before 8. The staff-level rollout playbook :: staff -->
 ### Test the artifact that will reach the cohort
@@ -17,7 +17,7 @@ Run critical native paths on both supported page-size configurations and retain 
 
 ```mermaid
 flowchart TB
- e["ELF load segments Required native alignment"]
+ e["ELF layout LOAD and RELRO checks"]
  z["APK packaging Uncompressed library alignment"]
  r["Runtime behavior Actual page-size assumptions"]
  c["Release evidence Tested final configurations"]

@@ -130,13 +130,13 @@ class MainApplication : Application() {
 }
 ```
 
-iOS exports a non-generic entry point and retains the initialized graph:
+iOS exports a non-generic entry point and retains the initialized graph. With a Kotlin/Native Objective-C framework, Swift accesses top-level functions in `KoinInitIos.kt` through the generated `KoinInitIosKt` class. The name `startKoinIos` avoids Objective-C initializer naming rules that can export an `initKoinIos` function as `doInitKoinIos`. Direct Swift export uses a different namespace. [Kotlin/Native top-level functions](https://kotlinlang.org/docs/native-objc-interop.html#top-level-functions-and-properties) · [Swift export migration](https://kotlinlang.org/docs/native-swift-export-migration-guide.html#names-and-namespaces)
 
 ```kotlin
 // iosMain/di/KoinInitIos.kt
 private lateinit var iosKoin: Koin
 
-fun initKoinIos(baseUrl: String) {
+fun startKoinIos(baseUrl: String) {
     check(!::iosKoin.isInitialized) { "Koin is already initialized" }
     iosKoin = initKoin {
         properties(mapOf("baseUrl" to baseUrl))
@@ -147,10 +147,13 @@ fun createHomeViewModel(): HomeViewModel = iosKoin.get()
 ```
 
 ```swift
+import SwiftUI
+import Shared // Use your Kotlin framework's module name.
+
 @main
 struct IOSApp: App {
     init() {
-        KoinInitIosKt.initKoinIos(baseUrl: AppConfiguration.apiBaseURL)
+        KoinInitIosKt.startKoinIos(baseUrl: AppConfiguration.apiBaseURL)
     }
 
     var body: some Scene {

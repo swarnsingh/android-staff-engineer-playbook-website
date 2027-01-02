@@ -5,13 +5,15 @@
      Verified 2026-10-30 against file-downloader.md at source 035778c (§6 chunk ledger and pinned validator, §7 enqueue, worker, planning, runner, fetch, assembly and failure modes, §8 scheduler, §9 and §10 answers. The 12 MB file and its three 4 MB chunks are illustrative)
      and against RFC 9110 (§13.1.5 If-Range, §14.2 Range, §14.4 Content-Range, §15.3.7 206, §15.5.17 416), the WorkManager guides for stopping work and long-running workers, and the user-initiated data transfer guide. -->
 
-<!-- @after 7. Deep Dive: Chunked Resumable Download (15 min) :: animation -->
-### Follow a download through a dropped network
+<!-- Revised against source PR #88. -->
 
-<figure class="stepper" data-illustrated><span class="stepper-title">Three chunks, one interruption, no restart</span><div class="stage viz-stack"><div class="viz-grid" data-cols="3"><div class="node" data-el="caller" data-art="phone" data-art-role="client"><strong>App caller</strong><small data-text="callerV">enqueue(request)</small></div><div class="node" data-el="ledger" data-art="database" data-art-role="storage"><strong>Room ledger</strong><small data-text="ledgerV">empty</small></div><div class="node" data-el="worker" data-art="worker" data-art-role="queue"><strong>DownloadWorker</strong><small data-text="workerV">not started</small></div></div><div class="viz-grid" data-cols="3"><div class="node" data-el="server" data-art="server" data-art-role="runtime"><strong>File server</strong><small data-text="serverV">supports Range</small></div><div class="node" data-el="parts" data-art="document" data-art-role="storage"><strong>Part files</strong><small data-text="partsV">none</small></div><div class="node" data-el="final" data-art="document" data-art-role="storage"><strong>Final file</strong><small data-text="finalV">not present</small></div></div><div class="node is-key" data-el="event" data-art="signal" data-art-role="runtime"><strong>What happens</strong><small data-text="eventV">—</small></div></div><script type="application/json" class="steps">[
+<!-- @after 7. Deep Dive: Chunked Resumable Download (15 min) :: animation -->
+### Follow a download through a dropped network and a restart
+
+<figure class="stepper" data-illustrated><span class="stepper-title">Three chunks and two recovery points</span><div class="stage viz-stack"><div class="viz-grid" data-cols="3"><div class="node" data-el="caller" data-art="phone" data-art-role="client"><strong>App caller</strong><small data-text="callerV">enqueue(request)</small></div><div class="node" data-el="ledger" data-art="database" data-art-role="storage"><strong>Room ledger</strong><small data-text="ledgerV">empty</small></div><div class="node" data-el="worker" data-art="worker" data-art-role="queue"><strong>DownloadWorker</strong><small data-text="workerV">not started</small></div></div><div class="viz-grid" data-cols="3"><div class="node" data-el="server" data-art="server" data-art-role="runtime"><strong>File server</strong><small data-text="serverV">supports Range</small></div><div class="node" data-el="parts" data-art="document" data-art-role="storage"><strong>Part files</strong><small data-text="partsV">none</small></div><div class="node" data-el="final" data-art="document" data-art-role="storage"><strong>Final file</strong><small data-text="finalV">not present</small></div></div><div class="node is-key" data-el="event" data-art="signal" data-art-role="runtime"><strong>What happens</strong><small data-text="eventV">—</small></div></div><script type="application/json" class="steps">[
   {
     "label": "Enqueue is durable",
-    "caption": "enqueue() inserts the download row in Room and then enqueues unique work named download-<id> with KEEP. Chunks aren’t planned yet, because the file’s size is still unknown. The queue entry now outlives the process.",
+    "caption": "The caller reserves the destination while inserting the transfer into Room. WorkManager runs one unique job for that transfer ID. The reservation also keeps a different ID from writing to the same destination.",
     "add": [
       "caller",
       "ledger",
@@ -144,20 +146,18 @@
     }
   },
   {
-    "label": "Assemble, rename, verify",
-    "caption": "Assembly starts only after every chunk succeeds and each part’s length matches the ledger. The chunks are concatenated in order into a .tmp file and renamed, so the final name never holds a half-written file. If a checksum was supplied, a mismatch deletes the file and fails without retrying. A full disk also fails permanently and is shown to the user.",
+    "label": "Verify before publishing",
+    "caption": "After validating the parts, the worker assembles a private sibling file and checks its size and any supplied checksum. A failed check leaves an existing destination untouched. For verified bytes, it commits PUBLISHING and the digest before the atomic move.",
     "state": {
-      "server": "done",
-      "worker": "done",
+      "worker": "active",
       "parts": "done",
-      "final": "done",
-      "event": "done"
+      "final": "active"
     },
     "text": {
-      "workerV": "markCompleted",
-      "ledgerV": "COMPLETED",
-      "finalV": "complete file",
-      "eventV": ".tmp, rename, then Completed"
+      "workerV": "verify and move",
+      "ledgerV": "PUBLISHING + digest",
+      "finalV": "verified file installed",
+      "eventV": "digest committed before move"
     },
     "handoff": {
       "from": "parts",
@@ -165,8 +165,22 @@
       "kind": "page",
       "label": "assembled"
     }
+  },
+  {
+    "label": "Recover after the move",
+    "caption": "The process dies after the move but before Room marks completion. The next run sees PUBLISHING, finds the staging file missing and matches the final file against the saved digest. It marks COMPLETED and releases the destination in one transaction.",
+    "state": {
+      "worker": "done",
+      "final": "done",
+      "event": "done"
+    },
+    "text": {
+      "workerV": "publication recovered",
+      "ledgerV": "COMPLETED",
+      "eventV": "final digest matched"
+    }
   }
-]</script><figcaption>The Room ledger is the truth about which chunks are done. With Range support and a strong ETag, an interruption keeps the partial file and a later run fetches only what is missing; without them, the download restarts. Either way, the final name appears only on a complete file.</figcaption></figure>
+]</script><figcaption>The Room ledger is the truth about which chunks are done. With Range support and a strong ETag, an interruption keeps the partial file and a later run fetches only what is missing; without them, the download restarts. Publication uses verified staged bytes. The persisted digest lets a later worker recognise a move that finished before Room recorded completion.</figcaption></figure>
 
 <!-- @after 12. Further Reading :: recap -->
 ### Say these in the interview
@@ -175,6 +189,6 @@
 - **Resume needs a strong validator.** Save a strong `ETag` with the chunk plan and send it as `If-Range`, so a changed file can’t be spliced. Without one, or without `Range`, use one chunk and restart from zero after an interruption.
 - **Check for Range support, and don’t rely on it.** A server can still ignore a range and answer 200 from byte 0, or send a 206 for other bytes. Check `Content-Range` before appending; if it doesn’t match, fall back to one chunk.
 - **Bound the concurrency.** Three chunks per download and two downloads at once are the defaults, with bytes streamed rather than buffered.
-- **Only a finished file gets the final name.** Chunks are assembled into `.tmp` and renamed; a checksum mismatch deletes the file and fails without an automatic retry.
+- **Reserve one writer per destination.** Assemble into a private sibling, verify it, and record PUBLISHING with its digest before the atomic move. A checksum mismatch leaves the previous destination intact.
 - **Retry only what can recover.** A network drop retries and keeps the partial file, a 416 re-plans, and a full disk fails permanently and is shown to the user.
 - **WorkManager can stop a run at any time.** It stops a worker when constraints are lost, and an ordinary worker at its 10-minute execution deadline, then retries the work later and ignores the stopped worker’s `Result`. The ledger is what lets that run continue. A long-running worker with `setForeground` can run past 10 minutes. For a long download the user started, use a user-initiated data transfer job on Android 14+, or such a worker below that.

@@ -57,7 +57,7 @@ The purchase token is evidence to verify, not an entitlement by itself; the back
 
 Note the split by product type: subscriptions verify via `purchases.subscriptionsv2.get` and acknowledge via the subscriptions endpoint, while **one-time products have their own path** — verify via `purchases.productsv2.getproductpurchasev2`, then `purchases.products.acknowledge` for non-consumables or `purchases.products.consume` for consumables (consume also acknowledges, and re-enables repurchase). Their RTDNs are separate types too (`ONE_TIME_PRODUCT_PURCHASED`, `ONE_TIME_PRODUCT_CANCELED`). Routing a one-time token through the subscriptions endpoint fails verification.
 
-The non-negotiable staff-level rule: **the server is the source of truth for entitlement.** The client's `queryPurchasesAsync()` is a local cache used for UX (unlock immediately on purchase, offline grace), never the authority — client-side-only entitlement is trivially defeated and can't serve the user's other devices.
+The server owns entitlement. Use the client's `queryPurchasesAsync()` result to show pending or verifying UI and send the token for verification. Grant first access only after the backend verifies the purchase and confirms a purchased state. Use a bounded offline cache only for an entitlement the backend already granted. See [granting entitlement](https://developer.android.com/google/play/billing/integrate#granting-entitlement).
 
 Two synchronization channels, both required:
 

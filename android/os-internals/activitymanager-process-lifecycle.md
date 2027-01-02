@@ -134,7 +134,7 @@ WorkManager.getInstance(context).enqueueUniqueWork(
 )
 ```
 
-The database is the source of truth; WorkManager is the scheduler.
+The database is the source of truth and WorkManager is the scheduler. The commit can survive a crash before enqueue, and the unique worker can miss a wakeup while finishing. Register an independent periodic sweep and reconcile pending drafts on foreground, as in the [durable outbox example](../data-and-di/repository-source-of-truth.md#write-path-outbox-first). Reuse the draft upload operation ID when retrying.
 
 ---
 

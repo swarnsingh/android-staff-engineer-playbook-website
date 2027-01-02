@@ -5,13 +5,15 @@
      Verified 2026-10-30 against analytics-sdk.md at source c1f26bb (source PR #66 durability correction) (§4 POST /v1/events, §7 track, interceptors, FlushScheduler with KEEP, FlushWorker 413 halving, delete after ack, APPEND_OR_REPLACE follow-up, at-least-once dedupe and failure modes. Batch sizes are not given in the chapter, so none are shown)
      and against WorkManager unique work (ExistingWorkPolicy), Room and RFC 9110 §15.5.14. -->
 
+<!-- Revised against source PR #88. -->
+
 <!-- @after 7. Deep Dive: Write → Buffer → Flush (15 min) :: animation -->
 ### Follow a batch through a 413
 
 <figure class="stepper" data-illustrated><span class="stepper-title">Durable events, one oversized batch</span><div class="stage viz-stack"><div class="viz-grid" data-cols="3"><div class="node" data-el="feature" data-art="code" data-art-role="client"><strong>Checkout feature</strong><small data-text="featureV">track(…)</small></div><div class="node" data-el="chain" data-art="gate" data-art-role="runtime"><strong>Interceptors</strong><small data-text="chainV">consent, PII, sampling</small></div><div class="node" data-el="queue" data-art="database" data-art-role="storage"><strong>Room queue</strong><small data-text="queueV">events</small></div></div><div class="viz-grid" data-cols="3"><div class="node" data-el="sched" data-art="clock" data-art-role="queue"><strong>FlushScheduler</strong><small data-text="schedV">size and age</small></div><div class="node" data-el="worker" data-art="worker" data-art-role="queue"><strong>FlushWorker</strong><small data-text="workerV">idle</small></div><div class="node" data-el="api" data-art="server" data-art-role="runtime"><strong>Events API</strong><small data-text="apiV">POST /v1/events</small></div></div><div class="node is-key" data-el="event" data-art="signal" data-art-role="runtime"><strong>What happens</strong><small data-text="eventV">—</small></div></div><script type="application/json" class="steps">[
   {
     "label": "track() returns at once",
-    "caption": "A feature calls Analytics.track. The work is launched on the SDK’s supervised IO scope, so the call returns immediately and the caller never waits for disk or network. The event is not on disk yet.",
+    "caption": "A feature calls Analytics.track, which captures consent, identity and generation before launching work on the supervised IO scope. The call returns while the event is still in memory.",
     "add": [
       "feature",
       "chain",
@@ -30,7 +32,7 @@
   },
   {
     "label": "Interceptors run",
-    "caption": "The consent, redaction and sampling interceptors run in order. Any of them can drop the event, and a property such as email becomes <redacted>.",
+    "caption": "The interceptors use the captured consent and can drop the event. Redaction replaces properties such as email before the event reaches the queue.",
     "state": {
       "feature": "done",
       "chain": "done"
@@ -47,7 +49,7 @@
   },
   {
     "label": "Durable once committed",
-    "caption": "Once the Room write commits, the event survives a crash or a kill; a process death before that commit loses it. The queue passes its batch threshold, and the scheduler enqueues the unique analytics-flush work with KEEP.",
+    "caption": "Room admits the event only if its generation is still current. A committed row survives a crash, and crossing the batch threshold schedules unique analytics-flush work with KEEP.",
     "state": {
       "queue": "done",
       "sched": "active"
@@ -65,7 +67,7 @@
   },
   {
     "label": "413: too large",
-    "caption": "Once the device is connected, FlushWorker reads a batch and uploads it. The server answers 413: the request is too large, not invalid. The worker halves the batch size and tries again; nothing is deleted.",
+    "caption": "FlushWorker reads a batch. The upload gate rechecks generation and consent at the transport handoff. The API answers 413, so the worker halves the batch size and keeps the rows.",
     "state": {
       "sched": "done",
       "worker": "active",
@@ -107,14 +109,14 @@
       "eventV": "APPEND_OR_REPLACE"
     }
   }
-]</script><figcaption>track() never blocks, Room makes each event durable once its write commits, and a batch leaves the queue only on acknowledgement or a deliberate drop. Retryable failures keep it; a batch that can never succeed is dropped and counted.</figcaption></figure>
+]</script><figcaption>Room holds admitted events across restarts. Each transport handoff checks generation and consent. Acknowledgement settles delivered rows, and a retryable failure keeps eligible rows for replay.</figcaption></figure>
 
 <!-- @after 12. Further Reading :: recap -->
 ### Say these in the interview
 
 - **`track()` returns at once**; the work moves to a supervised IO scope.
-- **Interceptors enforce consent, schema, PII redaction and sampling** before anything is stored.
+- **Capture context at the call, then check generation at each boundary.** Interceptors filter against captured consent. The current generation controls admission to Room and the upload gate checks generation and consent before transport handoff.
 - **Room is the buffer.** Once its write commits, an event survives crashes, kills and offline time; an event still in flight in `track()` can be lost. The queue is bounded by trimming low-priority categories first.
 - **Flush with unique work.** `KEEP` coalesces triggers, and the worker chains one follow-up with `APPEND_OR_REPLACE`.
-- **A batch leaves the queue in one of two ways:** deleted after the server acknowledges it, or dropped on purpose when it can never succeed. Delivery is at-least-once, so the server dedupes, for example by a client-generated event UUID.
+- **Reset or revocation retires the old generation.** Purge obsolete rows and cancel tracked requests where possible. Bytes already handed to the network may still arrive. Server-side deletion is a separate operation.
 - **Handle each status code on purpose.** 413 halves the batch, 400 and 422 drop it, and 401, 408, 429 and 5xx retry.

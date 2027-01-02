@@ -821,7 +821,7 @@
     "path": "android/custom-layout-measurement",
     "figure": 0,
     "problem": "An overlapping avatar row must respect constraints and mirror correctly in RTL.",
-    "reading": "The layout measures each child once, selects its own constrained size, then places the same child identities with logical start-relative coordinates.",
+    "reading": "The layout measures each child once, bounds the shared width of each neighbouring pair, and reports a size within constraints. Placement uses logical start coordinates even when content extends beyond the reported bounds.",
     "groups": [
       {
         "id": "children",
@@ -1820,7 +1820,7 @@
     "path": "android/kotlin-multiplatform/production/ci-cd-for-kmp",
     "figure": 0,
     "problem": "A green JVM job cannot establish that a changed Apple consumer still links and behaves correctly.",
-    "reading": "Required target checks feed the release decision independently. Select jobs from affected promises; Apple-capable integration evidence is separate from common-code or JVM success.",
+    "reading": "In the conditional pipeline, only verified documentation-only PRs can skip Apple tests. The required Apple gate evaluates both classification and test results. Common/JVM success is separate evidence.",
     "groups": [
       {
         "id": "jobs",
@@ -1848,7 +1848,7 @@
       {
         "from": "change",
         "to": "apple",
-        "label": "select required Apple checks"
+        "label": "Apple tests unless proven docs-only"
       },
       {
         "from": "linux",
@@ -1858,7 +1858,7 @@
       {
         "from": "apple",
         "to": "release",
-        "label": "required Apple consumer evidence"
+        "label": "Apple result checked at the merge gate"
       }
     ],
     "sources": [
@@ -1869,7 +1869,7 @@
       "change": "Affected-contract analysis",
       "linux": "Common / JVM job",
       "apple": "Apple-capable job",
-      "release": "Artifact release gate"
+      "release": "Merge and release decision"
     }
   },
   {

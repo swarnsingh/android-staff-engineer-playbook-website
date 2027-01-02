@@ -410,13 +410,12 @@ object AppDatabaseProvider {
     val instance: AppDatabase by lazy {
         Room.databaseBuilder(appContext, AppDatabase::class.java, "app.db")
             .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
-            .fallbackToDestructiveMigration()
             .build()
     }
 }
 ```
 
-The database isn't built until first access. App startup is faster; the cost is paid lazily when a feature actually needs the DB. The default SYNCHRONIZED mode makes the lazy block safe to call from multiple threads.
+The database isn't built until first access. App startup is faster; the cost is paid lazily when a feature actually needs the DB. The default SYNCHRONIZED mode makes the lazy block safe to call from multiple threads. Supply migration paths from every supported schema. Room fails to open a database with a missing path unless a destructive fallback is enabled. Reserve [destructive fallback](https://developer.android.com/training/data-storage/room/migrating-db-versions#handle-missing-migrations) for data that can be rebuilt.
 
 ---
 

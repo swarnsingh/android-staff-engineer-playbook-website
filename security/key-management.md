@@ -39,6 +39,8 @@ If the answer is "we need this secret before the user authenticates," assume it 
 
 ```kotlin
 // build.gradle.kts
+import java.util.Properties
+
 android {
     defaultConfig {
         buildConfigField("String", "MAPS_API_KEY", "\"${localProperty("MAPS_API_KEY")}\"")
@@ -50,7 +52,7 @@ android {
 fun localProperty(key: String): String {
     val props = Properties()
     val file = rootProject.file("local.properties")
-    if (file.exists()) props.load(file.inputStream())
+    if (file.exists()) file.inputStream().use { props.load(it) }
     return props.getProperty(key) ?: System.getenv(key) ?: ""
 }
 ```
@@ -214,7 +216,7 @@ When the key should only be usable after the *user* authenticates (per-use), not
 
 The cipher is unusable until `BiometricPrompt` succeeds with the `CryptoObject`. See [secure storage](secure-storage-on-android.md) for the key policy and the official BiometricPrompt guide for UI integration.
 
-`setInvalidatedByBiometricEnrollment(true)` is a hard tradeoff: enrollment can permanently invalidate this configured key; it does not erase the ciphertext. If you can't tolerate that, drop it — but then a thief who can add a fingerprint can decrypt.
+For this per-use, biometric-only key, enrollment invalidation is the default. Registering a new biometric or removing all enrolled biometrics can invalidate the key. Omitting the setter preserves the default. An explicit false opts out of this enrollment invalidation and changes which subsequent biometric enrollments can authorize the key. Ciphertext remains after invalidation. Choose the policy with a recovery path, and check the documented rules separately for keys that also allow device credentials. See [KeyGenParameterSpec.Builder](https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#setInvalidatedByBiometricEnrollment(boolean)).
 
 ---
 

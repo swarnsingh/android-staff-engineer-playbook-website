@@ -82,25 +82,16 @@ Follow the read path, a durable outbox write, and the merge policy. Decide which
     }
   },
   {
-    "label": "Unique work queued",
-    "caption": "enqueueUniqueWork(\"outbox-drain\", KEEP, …) asks WorkManager to drain the outbox. WorkManager persists the request, so it survives process death.",
+    "label": "Process dies before enqueue",
+    "caption": "The process dies after Room commits. The new title and op-81 survive on disk, but WorkManager never got the drain request.",
     "state": {
+      "ui": "ghost",
       "worker": "warn"
     },
     "text": {
-      "workerV": "enqueued, waiting for network",
-      "eventV": "process may now die safely"
-    }
-  },
-  {
-    "label": "Process killed",
-    "caption": "The app is killed overnight. Both tables are on disk, and the work request is too.",
-    "state": {
-      "ui": "ghost"
-    },
-    "text": {
       "uiV": "(app not running)",
-      "eventV": "no data lost"
+      "workerV": "no drain enqueued",
+      "eventV": "op-81 remains pending"
     },
     "visuals": {
       "ui": {
@@ -109,8 +100,19 @@ Follow the read path, a durable outbox write, and the merge policy. Decide which
     }
   },
   {
-    "label": "Network returns",
-    "caption": "WorkManager runs the worker. It sends op-81 with its operation ID as an idempotency key. The request times out after the server applied it.",
+    "label": "Periodic sweep finds the row",
+    "caption": "The periodic sweep finds op-81 and schedules the drain when WorkManager lets it run. A foreground scan can also recover the row. Both scans can recover a wakeup that KEEP ignored while an older drain was exiting.",
+    "state": {
+      "worker": "active"
+    },
+    "text": {
+      "workerV": "drain scheduled",
+      "eventV": "pending work rediscovered"
+    }
+  },
+  {
+    "label": "Drain sends the rename",
+    "caption": "Once the network and the drain’s other constraints are met, the worker sends op-81. The request times out after the server applies the rename.",
     "state": {
       "worker": "active",
       "server": "active"
@@ -143,7 +145,7 @@ Follow the read path, a durable outbox write, and the merge policy. Decide which
       "eventV": "idempotency key collapses the duplicate"
     }
   }
-]</script><figcaption>Durability comes from the transaction and the persisted work; safety on retry comes from the idempotency key. Both are needed.</figcaption></figure>
+]</script><figcaption>The transaction saves the operation. Reconciliation recovers a missed wakeup. The server uses the operation ID to handle a retry. <a href="https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work#conflict-resolution">WorkManager conflict policies</a>.</figcaption></figure>
 
 <!-- @after Merge Semantics :: check -->
 **Pick the source of truth.**

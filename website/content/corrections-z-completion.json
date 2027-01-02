@@ -12480,7 +12480,8 @@
     "approval": "Owner requested full backlog closure and final review after completion, 2026-10-27.",
     "validation": "Merged source correction replay, official-source review, source alignment and applicable compilation/runtime/browser evidence in website/reviews/completion/REPORT.md.",
     "website_source_commit": "b8b56170e3b78f26ad73807b626acfb9530deb47",
-    "superseded_by": "source-snapshot.json android_provenance"
+    "superseded_by": "source-snapshot.json android_provenance",
+    "merged_source_excerpt": "// shared/src/commonMain/kotlin/com/example/network/NetworkResult.kt\nimport io.ktor.client.plugins.ClientRequestException\nimport io.ktor.client.plugins.ServerResponseException\nimport io.ktor.client.statement.bodyAsText\nimport io.ktor.serialization.ContentConvertException\nimport kotlinx.io.IOException"
   },
   {
     "id": "completion:643",

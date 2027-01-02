@@ -311,32 +311,65 @@ The publish task compiles the XCFramework, packages and uploads it, computes its
 
 ## 6. Advanced: Conditional iOS CI
 
-To avoid running expensive macOS jobs when only Android code changed:
+Pipeline A runs its required Apple tests on every PR. If you need to save macOS time, use the conditional variant below only where you can identify paths reserved exclusively for documentation. Every other change requires Apple tests, including changes to iOS consumers, Gradle scripts and settings, version catalogs, `buildSrc`, included builds, wrappers, and CI workflows.
+
+Add `detect-changes` and `ios-required` under Pipeline A's `jobs:` and add the shown `needs` and `if` to the existing `ios-tests` job. Keep its setup and test steps. If you use a merge queue, also add `merge_group` to the workflow triggers. Merge groups always run the Apple tests in this example.
 
 ```yaml
 ios-tests:
   runs-on: macos-15
   needs: detect-changes
-  if: needs.detect-changes.outputs.shared-changed == 'true'
-  # ...
+  if: needs.detect-changes.outputs.ios-needed == 'true'
+  # Keep the existing test steps from Pipeline A.
 
 detect-changes:
   runs-on: ubuntu-latest
+  permissions:
+    contents: read
   outputs:
-    shared-changed: ${{ steps.filter.outputs.shared }}
+    ios-needed: ${{ steps.classify.outputs.ios-needed }}
   steps:
     - uses: actions/checkout@v7
-    - uses: dorny/paths-filter@v4
-      id: filter
+      if: github.event_name == 'pull_request'
       with:
-        filters: |
-          shared:
-            - 'shared/**'
-            - 'gradle/**'
-            - '*.gradle.kts'
+        fetch-depth: 2
+    - id: classify
+      shell: bash
+      run: |
+        if [[ "$GITHUB_EVENT_NAME" == merge_group ]]; then
+          echo 'ios-needed=true' >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        test "$GITHUB_EVENT_NAME" = pull_request
+        status=0
+        git diff --quiet --no-renames --ignore-submodules=none HEAD^1 HEAD -- . \
+          ':(top,exclude)docs/' ':(top,exclude)README.md' || status=$?
+        case "$status" in
+          0) echo 'ios-needed=false' >> "$GITHUB_OUTPUT" ;;
+          1) echo 'ios-needed=true' >> "$GITHUB_OUTPUT" ;;
+          *) exit "$status" ;;
+        esac
+
+ios-required:
+  runs-on: ubuntu-latest
+  needs: [detect-changes, ios-tests]
+  if: ${{ always() }}
+  steps:
+    - shell: bash
+      env:
+        DETECTION: ${{ needs.detect-changes.result }}
+        IOS_NEEDED: ${{ needs.detect-changes.outputs.ios-needed }}
+        IOS_RESULT: ${{ needs.ios-tests.result }}
+      run: |
+        case "$DETECTION:$IOS_NEEDED:$IOS_RESULT" in
+          success:true:success|success:false:skipped) exit 0 ;;
+          *) echo 'The Apple check did not satisfy its required conditions.' >&2; exit 1 ;;
+        esac
 ```
 
-This uses `dorny/paths-filter` to detect if files in the `shared/` directory changed. If only `androidApp/` files changed, the iOS test job is skipped entirely.
+On a PR, checkout uses GitHub's test merge commit. The detector compares that commit with its first parent (`HEAD^1`), the base-branch commit GitHub used for the merge. The depth-two checkout includes that parent even when the base branch has advanced since the event recorded its base SHA. The detector treats renames as deletions plus additions, so moving a build input into `docs/` still triggers tests. Exclude `docs/` and `README.md` only if the build and CI never consume them. [GitHub PR events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) · [Checkout](https://github.com/actions/checkout#checkout-head) · [Git revisions](https://git-scm.com/docs/gitrevisions) · [Git diff](https://git-scm.com/docs/git-diff)
+
+Require `ios-required` in branch protection or the ruleset when adopting this variant. Keep the existing required Apple check until the new check is available and required. A skipped job can satisfy a required status, so the gate uses `always()` and accepts only a successful detector paired with either successful required iOS tests or an intentional skip. Keep the required workflow free of path filters so documentation-only PRs still report the gate. [GitHub required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
 
 ---
 

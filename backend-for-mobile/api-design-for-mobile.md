@@ -327,15 +327,9 @@ Minimum governance:
 
 ### Persisted GraphQL queries
 
-For mobile GraphQL, use persisted or safelisted queries.
+Automatic persisted queries (APQ) can reduce request size and enable caching: a client can register a full document when the server misses its hash. An enforced trusted operation list authorizes only operations published through the release pipeline. Configure rejection of unknown operations if the goal is to keep arbitrary client queries out.
 
-Why:
-
-- Prevents arbitrary expensive client queries.
-- Lets backend know which app versions use which fields.
-- Enables schema checks against real mobile operations.
-- Improves CDN/cache behavior for query hashes.
-- Makes deprecation measurable.
+A trusted operation list supports schema checks and deprecation analysis against released app operations. Approved documents still need variable limits, per-operation cost budgets and rate limits. See [Apollo APQ](https://www.apollographql.com/docs/apollo-server/performance/apq) and [Apollo persisted query safelisting](https://www.apollographql.com/docs/graphos/platform/security/persisted-queries).
 
 Governance rule: a GraphQL field is not removable until persisted-query traffic from supported app versions no longer references it.
 

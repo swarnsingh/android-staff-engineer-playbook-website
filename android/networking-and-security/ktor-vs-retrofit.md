@@ -161,6 +161,7 @@ fun newSessionKtorClient(
 
     return HttpClient(OkHttp) {
         followRedirects = false
+        defaultRequest { url.takeFrom(apiOrigin) }
         engine {
             config {
                 followRedirects(false)
@@ -477,16 +478,25 @@ Both ecosystems support both patterns. Ktor's typed exceptions (`ClientRequestEx
 [OkHttp `MockWebServer`](https://github.com/square/okhttp/tree/master/mockwebserver) is the standard:
 
 ```kotlin
-val server = MockWebServer()
-server.start()
-server.enqueue(MockResponse().setBody("""{"id":"u1","name":"Alice"}"""))
+MockWebServer().use { server ->
+    server.start()
+    server.enqueue(
+        MockResponse()
+            .setHeader("Content-Type", "application/json")
+            .setBody("""{"id":"u1","name":"Alice"}""")
+    )
 
-val retrofit = Retrofit.Builder().baseUrl(server.url("/")).build()
-val api = retrofit.create(UserApi::class.java)
-val user = api.getUser("u1")
+    val retrofit = Retrofit.Builder()
+        .baseUrl(server.url("/"))
+        .addConverterFactory(MoshiConverterFactory.create(moshi))
+        .build()
+    val api = retrofit.create(UserApi::class.java)
+    val user = api.getUser("u1")
+    assertEquals("u1", user.id)
+}
 ```
 
-Real OkHttp client makes real HTTP calls to localhost. Battle-tested; works with Retrofit and Ktor (Android engine).
+The real OkHttp client makes HTTP calls to localhost. Use the same configured Moshi instance and model adapters as the application. [Retrofit's converter configuration](https://lysine.dev/retrofit/configuration/) is required to decode the JSON response into `User`.
 
 ### Ktor
 
@@ -607,8 +617,10 @@ val api = retrofit.create(UserApi::class.java)
 
 ### Pattern 3: KMP API wrapper (Ktor)
 
+The session factory above applies the approved origin as the default URL. See [Ktor's DefaultRequest](https://ktor.io/docs/client-default-request.html) for how relative paths resolve against a configured base.
+
 ```kotlin
-// commonMain
+// commonMain: the injected client must set the API base URL with DefaultRequest.
 class ApiClient(private val client: HttpClient) {
     suspend fun getUser(id: String): User = client.get("/users/$id").body()
     suspend fun listOrders(userId: String): List<Order> = 

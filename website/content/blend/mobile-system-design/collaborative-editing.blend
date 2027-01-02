@@ -4,13 +4,15 @@
      Hand-authored here: the step-through and the end recap.
      Verified 2026-11-01 against collaborative-editing.md at source 49620c3 (§6 storage and account boundary, §7 deep dive and failure modes, §9 concerns, §10 follow-ups). -->
 
+<!-- Revised against source PR #88. -->
+
 <!-- @after 7. Deep Dive: Local Apply + Sync (15 min) :: animation -->
 ### Follow one edit through a crash and an offline restart
 
 <figure class="stepper" data-illustrated><span class="stepper-title">A row leaves the log only with the snapshot that contains it</span><div class="stage viz-stack"><div class="viz-grid" data-cols="3"><div class="node" data-el="editor" data-art="screen" data-art-role="client"><strong>Editor</strong><small data-text="editorV">visible text</small></div><div class="node" data-el="model" data-art="memory" data-art-role="runtime"><strong>CRDT model</strong><small data-text="modelV">in memory</small></div><div class="node" data-el="log" data-art="database" data-art-role="storage"><strong>Op log</strong><small data-text="logV">no rows</small></div></div><div class="viz-grid" data-cols="3"><div class="node" data-el="snapshot" data-art="document" data-art-role="storage"><strong>Snapshot</strong><small data-text="snapshotV">older state</small></div><div class="node" data-el="socket" data-art="flow" data-art-role="runtime"><strong>DocSocket</strong><small data-text="socketV">connected</small></div><div class="node" data-el="relay" data-art="server" data-art-role="runtime"><strong>Relay</strong><small data-text="relayV">sequencer</small></div></div><div class="node is-key" data-el="event" data-art="signal" data-art-role="runtime"><strong>What happens</strong><small data-text="eventV">—</small></div></div><script type="application/json" class="steps">[
   {
     "label": "Apply, persist, show, send",
-    "caption": "Under modelLock, the edit goes into the in-memory model but isn’t shown yet. A row is inserted with needsSend = true. Only then does the editor show it, and the socket sends it if connected. A crash before the insert loses an edit the user never saw. If the insert throws, the editor closes with an error and reopens from snapshot plus outbox.",
+    "caption": "The editor marks the model for reload before applying the edit under modelLock. It persists a row with needsSend = true before showing the edit and sending it. If the mutation or insert is interrupted, the next use reloads the snapshot and the entire log.",
     "add": [
       "editor",
       "model",
@@ -140,7 +142,7 @@
   },
   {
     "label": "A snapshot takes the rows with it",
-    "caption": "After a 2-second debounce, writeLock runs one save at a time. Under modelLock, the model is serialized and the settled rows captured, so those rows are in the bytes. One transaction writes the snapshot and deletes them. A crash leaves the old snapshot and the rows, or the new snapshot without them. Unacked rows stay.",
+    "caption": "After the 2-second debounce, the snapshot writer selects a bounded batch of settled rows and merges their complete update bytes into the durable snapshot. The transaction saves the merged bytes and removes only those still-settled rows. Later arrivals and unacknowledged rows stay in the log.",
     "state": {
       "snapshot": "active",
       "log": "active",
@@ -215,13 +217,13 @@
       "eventV": "queued edits can’t go out under another token"
     }
   }
-]</script><figcaption>A local edit is durable before it’s visible, and it stays in the op log until a committed snapshot contains it. Sign-out, revocation or a failed insert can still discard edits, and the CRDT merges without promising the result is what either person intended.</figcaption></figure>
+]</script><figcaption>A local edit is durable before it’s visible, and it stays in the op log until a committed snapshot contains it. Sign-out and revocation can still discard unsent edits, and a merged result may differ from what either person intended.</figcaption></figure>
 
 <!-- @after 12. Further Reading :: recap -->
 ### Say these in the interview
 
-- **Apply, persist, show, send, in that order.** A crash before the insert loses only an edit the user never saw. A failed insert closes the editor, because a Room transaction can’t roll back the in-memory model.
-- **An ack doesn’t free a row.** A row leaves the log in the same transaction that commits a snapshot containing it, so a crash after an ack still leaves the edit on the device.
+- **Apply, persist, show, send, in that order.** A crash before the insert loses only an edit the user never saw. If applying or persisting an edit is interrupted, reload from the durable snapshot and the full log before using the model again.
+- **An ack makes a row eligible for compaction.** Merge complete update bytes, including deletions and unresolved dependencies. Commit the merged snapshot and remove only the selected settled rows in one transaction.
 - **Remote ops go in the log too.** A local edit can depend on one, and an offline restart can’t fetch it. `insertIgnore` stops an echo clearing a local flag.
 - **On open, load first, then sync.** Snapshot plus all rows makes the document complete offline, and the state vector then reflects everything on this device.
 - **Flush every unacked op.** A frame sent just before a disconnect may never have arrived, and idempotent updates make the repeat harmless.

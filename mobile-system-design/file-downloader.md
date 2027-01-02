@@ -57,8 +57,8 @@ flowchart TD
     Queue --> Work["WorkManager DownloadWorker"]
     Work --> Fetch["Bounded parallel range fetchers"]
     Fetch --> Partial["Partial files + verified chunk ledger"]
-    Partial --> Assemble["Atomic assembly / rename"]
-    Assemble --> Final["Final file"]
+    Partial --> Assemble["Private assembly and verification"]
+    Assemble -->|Atomic move| Final["Final file"]
 ```
 
 Queue and chunk progress are durable, so process death resumes verified work instead of restarting blindly or exposing a partial file as complete.
@@ -68,7 +68,7 @@ Queue and chunk progress are durable, so process death resumes verified work ins
 - **`Queue (Room)`** — durable queue + chunk ledger.
 - **`DownloadWorker`** — `@HiltWorker` per download; orchestrates chunks.
 - **`ChunkFetcher`** — single chunk request via OkHttp `Range`.
-- **`Assembler`** — concatenates chunks into the final file on completion.
+- **`Assembler`** — assembles and verifies a private staging file before publication.
 
 ---
 
@@ -129,7 +129,7 @@ flowchart LR
     C0 --> Assemble["Assembler"]
     C1 --> Assemble
     C2 --> Assemble
-    Assemble --> Final["Final file"]
+    Assemble -->|Atomic move| Final["Final file"]
 ```
 
 One worker owns download state while fetch concurrency remains bounded; assembly begins only after every required chunk passes validation.
@@ -139,10 +139,12 @@ One worker owns download state while fetch concurrency remains bounded; assembly
 ## 6. Local Storage (Room as ledger)
 
 ```kotlin
-@Entity(tableName = "downloads")
+@Entity(tableName = "downloads", indices = [Index(value = ["ownedDestPath"], unique = true)])
 data class DownloadEntity(
     @PrimaryKey val id: String,
     val url: String, val destPath: String,
+    val ownedDestPath: String?,                 // canonical destination while reserved
+    val verifiedSha256: String?,               // recorded on entry to PUBLISHING
     val state: DownloadStateCode,
     val totalBytes: Long?, val downloadedBytes: Long,
     val priority: Int, val constraintsJson: String,
@@ -172,11 +174,19 @@ data class ChunkEntity(
 
 ### Enqueue
 
+This example uses a downloader-controlled, case-sensitive directory inside `context.filesDir`. Validate and canonicalize the target under that root, reserve the `.download-` filename prefix for internal artifacts, accept only regular file targets, and disallow symlinks and hard-link aliases in the managed tree. All writers to these paths go through the download manager, and only one worker at a time runs for each ID. MediaStore and document-provider outputs require their own publication protocol. [Android app-specific storage](https://developer.android.com/training/data-storage/app-specific)
+
+Acquire the destination reservation in the enqueue transaction. Insert with conflict policy `ABORT` and surface a destination-busy error on a reservation conflict. A paused transfer keeps its reservation. A terminal transition clears the reservation in the same transaction that records the new state. The unique SQLite index allows multiple terminal rows with a null reservation. [Room indexes](https://developer.android.com/training/data-storage/room/defining-data#column-indexing), [SQLite unique indexes](https://www.sqlite.org/lang_createindex.html)
+
 ```kotlin
 suspend fun enqueue(req: DownloadRequest): DownloadId {
     val id = UUID.randomUUID().toString()
+    val target = checkedCanonicalDestination(req.destFile)
     db.withTransaction {
-        downloadDao.insert(DownloadEntity(id, req.url, req.destFile.path, ...))
+        downloadDao.insert(DownloadEntity(
+            id = id, url = req.url, destPath = target.path,
+            ownedDestPath = target.path, verifiedSha256 = null, ...
+        ))
         // chunk planning happens after HEAD request inside the worker
     }
     workManager.enqueueUniqueWork(
@@ -190,6 +200,8 @@ suspend fun enqueue(req: DownloadRequest): DownloadId {
     return DownloadId(id)
 }
 ```
+
+Use the ledger to reschedule reserved, runnable rows after a crash between the insert and WorkManager enqueue. `KEEP` deduplicates requests for the same transfer ID. The Room reservation arbitrates requests with different IDs for the same destination. [WorkManager conflict policy](https://developer.android.com/reference/androidx/work/ExistingWorkPolicy)
 
 ### Worker
 
@@ -206,6 +218,14 @@ class DownloadWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val id = inputData.getString("id") ?: return Result.failure()
         val entity = dao.get(id) ?: return Result.failure()
+        if (entity.state == DownloadStateCode.COMPLETED) {
+            cleanupPrivateFiles(entity)
+            return Result.success()
+        }
+        if (entity.ownedDestPath == null || entity.state == DownloadStateCode.PAUSED) {
+            return Result.failure()
+        }
+        if (entity.state == DownloadStateCode.PUBLISHING) return finishPublication(entity)
 
         // 1) HEAD with Accept-Encoding: identity. OkHttp otherwise asks for gzip on a request
         //    without Range, and the length and ETag could then describe the compressed form.
@@ -267,19 +287,13 @@ private suspend fun runChunks(id: String, entity: DownloadEntity): Result = coro
     }
     val results = jobs.awaitAll()
     when {
-        results.any { it is FetchResult.DiskFull } -> {
-            dao.markFailed(id, "disk full")
-            Result.failure()
-        }
+        results.any { it is FetchResult.DiskFull } -> failAndRelease(entity, "disk full")
         results.all { it is FetchResult.Ok } -> {
             if (!partsMatchLedger(id)) {        // a part was truncated after its chunk was marked DONE
                 discardPartsAndReplan(id)
                 return@coroutineScope Result.retry()
             }
-            assemble(id, entity.destPath)
-            verifyChecksum(entity)?.let { return@coroutineScope Result.failure() }
-            dao.markCompleted(id)
-            Result.success()
+            preparePublication(entity)
         }
         results.any { it is FetchResult.RangeIgnored } -> {
             discardPartsAndReplan(id, forceSingleChunk = true)   // HEAD would keep offering ranges
@@ -290,7 +304,7 @@ private suspend fun runChunks(id: String, entity: DownloadEntity): Result = coro
             Result.retry()
         }
         results.any { it is FetchResult.NetworkError || it is FetchResult.Incomplete } -> Result.retry()
-        else -> Result.failure()
+        else -> failAndRelease(entity, "chunk fetch failed")
     }
 }
 ```
@@ -299,7 +313,7 @@ private suspend fun runChunks(id: String, entity: DownloadEntity): Result = coro
 
 ```kotlin
 private suspend fun fetchChunk(id: String, chunk: ChunkEntity, entity: DownloadEntity): FetchResult {
-    val partFile = File("${entity.destPath}.part.${chunk.index}")
+    val partFile = partFile(File(entity.destPath), id, chunk.index)
     val isWholeFileChunk = chunk.endByte == Long.MAX_VALUE
     val alreadyWritten = if (!isWholeFileChunk && partFile.exists()) partFile.length() else 0L
     val effectiveStart = chunk.startByte + alreadyWritten
@@ -370,22 +384,86 @@ private suspend fun fetchChunk(id: String, chunk: ChunkEntity, entity: DownloadE
 }
 ```
 
-### Assemble
+### Verify and publish
+
+Every path used for part writes, validation, progress, and cleanup derives from the same transfer ID. A re-plan deletes only that transfer's files. Assemble into a sibling of the target so publishing can use a same-directory atomic move.
 
 ```kotlin
-private fun assemble(id: String, destPath: String) {
-    val dest = File("$destPath.tmp")
-    val chunks = chunkDao.allFor(id).sortedBy { it.index }
-    dest.outputStream().use { out ->
-        chunks.forEach { ck ->
-            File("$destPath.part.${ck.index}").inputStream().use { it.copyTo(out) }
+private fun partFile(target: File, id: String, index: Int): File =
+    File(target.parentFile, ".download-$id.part.$index")
+
+private fun stagingFile(target: File, id: String): File =
+    File(target.parentFile, ".download-$id.stage")
+
+private fun assembleStage(target: File, id: String, indices: List<Int>): File {
+    val stage = stagingFile(target, id)
+    stage.outputStream().use { out ->
+        for (index in indices.sorted()) {
+            partFile(target, id, index).inputStream().use { it.copyTo(out) }
         }
     }
-    if (!dest.renameTo(File(destPath))) error("rename failed")
-    chunks.forEach { File("$destPath.part.${it.index}").delete() }   // tidy up partial files
-    chunkDao.deleteAllFor(id)
+    return stage
+}
+
+// digestOrMissing streams SHA-256 and returns null only for NoSuchFileException.
+private fun publishVerifiedStage(
+    stage: File,
+    target: File,
+    verifiedSha256: String,
+    digestOrMissing: (File) -> String?,
+    atomicMove: (File, File) -> Unit = { from, to ->
+        Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+    }
+): Boolean {
+    val stagedDigest = digestOrMissing(stage)
+    if (stagedDigest == null) return digestOrMissing(target) == verifiedSha256
+    if (stagedDigest != verifiedSha256) return false
+    atomicMove(stage, target)
+    return true
 }
 ```
+
+```kotlin
+private suspend fun preparePublication(entity: DownloadEntity): Result {
+    val target = File(entity.destPath)
+    val indices = chunkDao.allFor(entity.id).map { it.index }
+    val stage = assembleStage(target, entity.id, indices)
+    if (!matchesExpectedSizeAndChecksum(stage, entity)) {
+        return failAndRelease(entity, "assembled file failed verification")
+    }
+    val digest = sha256OrMissing(stage) ?: return Result.retry()
+    // Conditional update: the transfer still owns the path and is still running.
+    if (!dao.beginPublishing(entity.id, digest)) return Result.failure()
+    return finishPublication(entity.copy(
+        state = DownloadStateCode.PUBLISHING, verifiedSha256 = digest
+    ))
+}
+
+private suspend fun finishPublication(entity: DownloadEntity): Result {
+    val target = File(entity.destPath)
+    val stage = stagingFile(target, entity.id)
+    val digest = requireNotNull(entity.verifiedSha256)
+    val published = try {
+        publishVerifiedStage(stage, target, digest, ::sha256OrMissing)
+    } catch (e: AtomicMoveNotSupportedException) {
+        return failAndRelease(entity, "atomic publication unavailable")
+    } catch (e: IOException) {
+        return retryPublicationOrFail(entity, e)
+    }
+    if (!published) return failAndRelease(entity, "verified bytes missing or changed")
+    dao.completeAndRelease(entity.id)
+    cleanupPrivateFiles(entity)
+    return Result.success()
+}
+```
+
+The worker checks the expected size when known and the caller's checksum when supplied against the closed staging file. It records a SHA-256 digest even without a caller checksum so recovery can identify the bytes it accepted. The worker owns the staged bytes until publication. Handle I/O during assembly and digest computation through the worker's retry or failure policy.
+
+Commit `PUBLISHING` and the digest together **before** the move. Retry this state before any HEAD, re-plan, or part cleanup. With the reservation held, an intact stage can still be moved. If the stage is missing and the final file matches the recorded digest, the requested bytes are already installed. A missing or different final file in that branch is a failure. For retryable I/O errors, keep the reservation and the publishing record for reconciliation. If retry is exhausted, inspect the stage and final digest before releasing the reservation. If the stage is absent and the final digest matches, record completion. If the outcome cannot be read, retain the publishing record for reconciliation. A pause or cancel before the conditional update can prevent publication. After that update, reconcile publication before honoring any request to release ownership. Before cancel cleanup or resuming a paused transfer, wait until the prior worker and its chunk writers have stopped.
+
+Mark `COMPLETED` and clear the reservation together after publication. Failure also records its terminal state and releases the reservation together. Both paths can then remove the stage, part files, and chunk rows for their own ID. Cleanup is idempotent, and a sweep of terminal rows catches a crash before cleanup.
+
+`Files.move` and `ATOMIC_MOVE` are available from API 26, within the Android 9+ floor here. With `ATOMIC_MOVE`, the provider decides whether an existing target is atomically replaced or the move fails. Other options are ignored. If the provider cannot perform the atomic move or refuses replacement, surface the failure and leave the old file in place. There is no delete-first, copy, or non-atomic fallback. This covers atomic visibility and recovery after **process death**. Power-loss durability requires file and directory sync guarantees for the target filesystem and coordination with the database. [Android Files.move reference](https://developer.android.com/reference/java/nio/file/Files#move(java.nio.file.Path,%20java.nio.file.Path,%20java.nio.file.CopyOption...))
 
 ### Progress aggregation
 
@@ -415,9 +493,10 @@ object progressBus {
 | File changed on the server | `If-Range` fails, so the server sends a full 200 with a new ETag (or HEAD reports a new ETag or length); discard partial data and re-plan, rather than splicing two versions. Cap repeated re-plans, then fail and surface it |
 | No strong validator (ETag missing or weak) | Bytes from separate requests can't be safely combined, so use one chunk with a plain `GET`. An interruption restarts from zero |
 | Part file shorter than a `DONE` chunk | Found before assembly; discard partial data and re-plan |
-| Process killed | Ledger persists; new worker invocation re-runs `notDoneFor(id)` |
+| Process killed | Resume chunks from the ledger or reconcile a pending publication before fetching |
 | Disk full | Worker fails permanently; surface to user |
-| Checksum mismatch | Delete file; mark failed; do not retry automatically |
+| Checksum mismatch | Mark failed and clean up that transfer’s private artifacts. Keep any existing final file |
+| Atomic move unsupported or existing target cannot be replaced | Surface publication failure and preserve the existing destination |
 
 ---
 
@@ -470,13 +549,13 @@ object progressBus {
 
 ## 9. Major Concerns
 
-- **Process death.** Ledger in Room is the truth. Worker invocation replays remaining chunks. No state in memory.
+- **Process death.** Room records the chunk progress and pending publication. A new worker checks the ledger and filesystem before resuming work.
 - **Disk space.** Check `StorageManager.getAllocatableBytes()` before starting, and reserve with `allocateBytes()`; fail fast if not enough.
 - **Battery.** Use WorkManager constraints (`NetworkType.UNMETERED` for Wi-Fi-only). Use a user-initiated job or foreground service only when the user expects active progress.
 - **Throttling.** Cellular: throttle to N MB/s if needed; surface a "downloading on cellular" banner.
 - **OEM kill.** WorkManager reschedules after process death and reboot, though aggressive OEM policies can delay it. Expedited work suits short tasks that finish within a few minutes, so use `setExpedited` only for small user-initiated downloads. For a long one, use a user-initiated data transfer job on Android 14+, or a long-running worker with `setForeground` below that. For prefetch use defaults.
 - **Network changes.** A connection lost to a network change fails the in-flight chunk with an `IOException`; the worker retries and resumes from the part file's length. (OkHttp's `ConnectionSpec` only configures TLS versions and cipher suites.)
-- **Checksum.** SHA-256 verify on completion (optional). Mismatch = delete + fail.
+- **Checksum.** Verify a supplied checksum on the staging file before exposing it at the final path. A mismatch fails the transfer.
 - **Privacy.** Don't log URLs with auth tokens; redact in error reports.
 - **Observability.** Total bytes, throughput, retry count surfaced via the same `EventListener` pattern.
 
@@ -491,7 +570,7 @@ object progressBus {
 > Honour constraints: if `NetworkType.UNMETERED` was set, WorkManager stops the worker when the constraint is lost and retries the work when it is met again; the ledger lets that run resume. Without constraint, continue but emit a warning event.
 
 > **Q: How would you support a "pause" button?**
-> `pause(id)` writes a flag in `DownloadEntity` + cancels the work. The worker checks the flag on each chunk boundary. Resume = new `WorkManager` enqueue with the same id; chunks not marked `DONE` re-fetch with their byte offsets.
+> `pause(id)` writes a flag in `DownloadEntity` + cancels the work. The worker checks the flag on each chunk boundary. The destination stays reserved. Resume enqueues the same ID and fetches unfinished chunks from their byte offsets. If publishing has begun, reconcile that state first.
 
 > **Q: What about HTTPS without pinning?**
 > Caller configures the OkHttp client. The library accepts a `Client` adapter; pinning, interceptors, timeouts are caller's concern.
@@ -508,7 +587,7 @@ object progressBus {
 
 - **DRM** — Widevine integration is its own world; ExoPlayer handles for streaming.
 - **P2P** — different protocol stack entirely.
-- **Cross-process queue** — single-app assumption.
+- **Cross-process queue** — the example assumes one process controls the download queue and managed files.
 - **Background upload** — symmetric but different concerns (chunked PUT, multipart).
 - **Real-time mirroring** (a-la `rsync`) — out of mobile scope.
 

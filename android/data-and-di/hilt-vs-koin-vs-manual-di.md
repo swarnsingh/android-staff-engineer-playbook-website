@@ -403,6 +403,8 @@ Slightly more manual; trivially testable per module.
 
 ### Hilt — `@TestInstallIn`
 
+Use `@TestInstallIn` in the test source set to replace the production `NetworkModule` in its singleton component. This replacement supplies both original bindings so checkout and other consumers can still resolve their dependencies. The fake OkHttp interceptor returns a local response for every request.
+
 ```kotlin
 @Module
 @TestInstallIn(
@@ -411,16 +413,52 @@ Slightly more manual; trivially testable per module.
 )
 object FakeNetworkModule {
     @Provides @Singleton
-    fun provideApi(): Api = FakeApi()
+    fun provideOkHttp(): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("checkout succeeded".toResponseBody())
+                    .build()
+            }
+            .build()
+
+    @Provides @Singleton
+    fun provideRetrofit(okHttp: OkHttpClient): Retrofit =
+        Retrofit.Builder()
+            .baseUrl("https://example.test/")
+            .client(okHttp)
+            .build()
 }
 
+@RunWith(RobolectricTestRunner::class)
+@Config(application = HiltTestApplication::class, sdk = [35])
 @HiltAndroidTest
 class CheckoutTest {
     @get:Rule val hiltRule = HiltAndroidRule(this)
-    @Inject lateinit var vm: CheckoutViewModel
-    @Test fun checkout_emitsSuccess() { /* ... */ }
+    @Inject lateinit var retrofit: Retrofit
+
+    @Test fun checkout_usesFakeNetworkAndActivityViewModel() {
+        hiltRule.inject()
+        val request = Request.Builder().url("https://example.test/checkout").build()
+        retrofit.callFactory().newCall(request).execute().use { response ->
+            assertEquals("checkout succeeded", response.body?.string())
+        }
+
+        ActivityScenario.launch(CheckoutActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val vm = ViewModelProvider(activity)[CheckoutViewModel::class.java]
+                assertSame(vm, ViewModelProvider(activity)[CheckoutViewModel::class.java])
+            }
+        }
+    }
 }
 ```
+
+This Robolectric test launches the manifest-registered `@AndroidEntryPoint` activity after Hilt sets up the test component. `ViewModelProvider` uses the activity's Hilt factory and `ViewModelStore`. Hilt rejects direct field injection of a `@HiltViewModel` at compile time.
 
 ### Koin — `loadKoinModules` + override
 

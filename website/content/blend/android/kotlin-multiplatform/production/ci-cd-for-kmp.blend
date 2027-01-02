@@ -6,17 +6,17 @@
 <!-- @after 6. Advanced: Conditional iOS CI :: animation -->
 ### Select work without losing a promised gate
 
-<figure class="stepper" data-illustrated data-no-handoff><span class="stepper-title">Changes become required evidence, then a release</span><div class="stage viz-stack"><div class="node" data-el="change" data-art="document" data-art-role="storage"><strong>Change scope</strong><small data-text="changeV">—</small></div><div class="node" data-el="linux" data-art="code" data-art-role="runtime"><strong>JVM/common checks</strong><small data-text="linuxV">—</small></div><div class="node" data-el="apple" data-art="code" data-art-role="runtime"><strong>Apple-capable checks</strong><small data-text="appleV">—</small></div><div class="node" data-el="release" data-art="parcel" data-art-role="queue"><strong>Artifact release</strong><small data-text="releaseV">—</small></div></div><script type="application/json" class="steps">[
+<figure class="stepper" data-illustrated data-no-handoff><span class="stepper-title">Changes become required evidence, then a release</span><div class="stage viz-stack"><div class="node" data-el="change" data-art="document" data-art-role="storage"><strong>Change scope</strong><small data-text="changeV">—</small></div><div class="node" data-el="linux" data-art="code" data-art-role="runtime"><strong>JVM/common checks</strong><small data-text="linuxV">—</small></div><div class="node" data-el="apple" data-art="code" data-art-role="runtime"><strong>Apple-capable checks</strong><small data-text="appleV">—</small></div><div class="node" data-el="release" data-art="parcel" data-art-role="queue"><strong>Merge and release</strong><small data-text="releaseV">—</small></div></div><script type="application/json" class="steps">[
 {
 "label": "Classify impact",
-"caption": "Map the change to affected consumers, including shared tooling and generated API—not just edited source files.",
+"caption": "Imagine a PR that moves a Gradle input into docs/. The deleted build path still triggers Apple tests. A docs-only skip requires proof that every changed path is reserved for documentation. Merge queue runs always request Apple tests.",
 "state": {
 "change": "active"
 },
 "text": {
-"changeV": "affected contracts recorded",
+"changeV": "build input moved",
 "linuxV": "planned",
-"appleV": "planned if required",
+"appleV": "Apple tests required",
 "releaseV": "not eligible"
 },
 "add": [
@@ -28,7 +28,7 @@
 },
 {
 "label": "Run sufficient checks",
-"caption": "Run target-capable jobs for the required pre-merge promises. Keep their results visible independently.",
+"caption": "Run the common checks and the Apple job. A Linux pass cannot fill in for the Apple result.",
 "state": {
 "linux": "active",
 "apple": "active"
@@ -40,7 +40,7 @@
 },
 {
 "label": "Decide merge",
-"caption": "A selection rule must preserve the declared compatibility gate. Missing required target evidence is not success.",
+"caption": "The ios-required job checks both the detector and test result. A failed detector blocks the merge. A skipped Apple job is acceptable only if the detector succeeded and explicitly classified the PR as docs-only.",
 "state": {
 "change": "done",
 "release": "warn"
@@ -59,7 +59,7 @@
 "releaseV": "tested artifact + identity + consumer evidence"
 }
 }
-]</script><figcaption>This is a decision trace. Job names, runner architecture, cache hit rates and costs come from the actual project and current provider contract.</figcaption></figure>
+]</script><figcaption>This example follows a build-input change through the conditional path. The standard pipeline runs Apple tests on every PR. <a href="https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks">GitHub’s rules for skipped checks</a>.</figcaption></figure>
 
 <!-- @after Common Pitfalls :: check -->
 ### Try the decision

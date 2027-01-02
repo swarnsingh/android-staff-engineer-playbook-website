@@ -45,6 +45,11 @@ The `Pager` flow is not cached. Apply `cachedIn(viewModelScope)` in the ViewMode
 Offset pagination shifted under the user. Use a cursor key from the server so continuation does not depend on positions.
 </details>
 
+<details><summary>A numbered-page API returns 60 users for page 1 on refresh and 20 for page 2 on append. Why do users repeat even if the server data stays still?</summary>
+
+The limit changes the meaning of the page key. With a limit of 20, page 2 starts at offset 20, inside the 60 users already loaded. Keep the endpoint’s page size fixed so page 2 starts after page 1. [Paging load size](https://developer.android.com/reference/kotlin/androidx/paging/PagingSource.LoadParams)
+</details>
+
 <details><summary>Refresh briefly shows an empty list before the new data.</summary>
 
 Clearing and inserting happened in separate transactions. Do both inside one `withTransaction` so invalidation never observes the empty table.

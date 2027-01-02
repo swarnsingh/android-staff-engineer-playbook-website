@@ -373,18 +373,25 @@ Tests run against a real SQLite engine, just in RAM. Catches SQL syntax errors a
 
 ### DataStore — test directory
 
+Run DataStore on the test dispatcher with its own child job. Cancel and join that job before reopening the same file or letting the temporary directory be cleaned up. DataStore allows one active instance per file.
+
 ```kotlin
 @Test
 fun setTheme_emits() = runTest {
     val tempFile = tempFolder.newFile("test.pb")
-    val store = DataStoreFactory.create(
-        serializer = UserPrefsSerializer,
-        scope = TestScope(),
-        produceFile = { tempFile },
-    )
-    store.updateData { it.toBuilder().setTheme(ThemeMode.THEME_MODE_DARK).build() }
-    val prefs = store.data.first()
-    assertEquals(ThemeMode.THEME_MODE_DARK, prefs.theme)
+    val storeJob = Job(coroutineContext.job)
+    try {
+        val store = DataStoreFactory.create(
+            serializer = UserPrefsSerializer,
+            scope = CoroutineScope(coroutineContext + storeJob),
+            produceFile = { tempFile },
+        )
+        store.updateData { it.toBuilder().setTheme(ThemeMode.THEME_MODE_DARK).build() }
+        val prefs = store.data.first()
+        assertEquals(ThemeMode.THEME_MODE_DARK, prefs.theme)
+    } finally {
+        withContext(NonCancellable) { storeJob.cancelAndJoin() }
+    }
 }
 ```
 
@@ -430,11 +437,13 @@ For Room: there's no automatic migrator from SharedPreferences. Read the prefs o
 | DataStore writes happen in random order | Multiple writers racing | DataStore is single-writer; serialize via single repository |
 | Two DataStores defined for the same file | `by dataStore(filename = ...)` declared in two modules | Make one canonical; delete duplicates |
 | Room migration test passes, prod crashes | Test DB had different schema | Always start migration tests from the previous shipped version's schema |
-| Encrypted DB loses data after Play Store key rotation | Key tied to AndroidKeyStore alias that rotated | Persist the key in a stable way; or use SQLCipher with a derived passphrase |
+| Encrypted DB cannot reopen after restore | The ciphertext was restored but its per-install Keystore key is unavailable | Exclude data that depends on an unrestorable key from backup, or design explicit key recovery and repopulation |
 | `Flow` from Room not emitting | Forgot `@Transaction` for multi-table query, or query has no observable trigger | Use `@Query` with `Flow<T>` return type; ensure trigger tables are correct |
 | Proto compile errors mid-release | Renamed a field number | Reserve the old number; add new field with new number |
 | Slow first-time Room access | DB constructed on main thread | `Room.databaseBuilder(...).build()` lazily; or use `viewModelScope` |
 | Coroutine deadlock writing to DataStore from inside `updateData` | Recursive call | Don't call `updateData` from inside another `updateData` |
+
+[Play App Signing key rotation](https://developer.android.com/studio/publish/app-signing#upgrade_key) updates the app signing certificate. Diagnose encrypted database recovery using the [app Keystore key](https://developer.android.com/privacy-and-security/keystore) and its configured availability and invalidation policy.
 
 ---
 

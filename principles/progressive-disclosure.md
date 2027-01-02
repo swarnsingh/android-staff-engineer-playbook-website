@@ -447,8 +447,10 @@ val client = OkHttpClient.Builder()
     .addInterceptor(HttpLoggingInterceptor())
     .build()
 
-// Layer 3: custom interceptor
+// Layer 3: custom interceptor on a dedicated client
 val client = OkHttpClient.Builder()
+    .followRedirects(false)
+    .followSslRedirects(false)
     .addInterceptor { chain ->
         val original = chain.request()
         val url = original.url
@@ -472,7 +474,7 @@ val client = OkHttpClient.Builder()
     .build()
 ```
 
-Each layer adds one concept. The base API is unchanged.
+Each layer adds one concept. The base API is unchanged. The credential-bearing client disables automatic redirects. If a feature requires redirects, handle the response explicitly and validate the destination before attaching a credential to a new request. See [OkHttp redirect configuration](https://lysine.dev/okhttp/5.x/okhttp/okhttp3/-ok-http-client/-builder/follow-redirects.html).
 
 ### Room database progressive depth
 

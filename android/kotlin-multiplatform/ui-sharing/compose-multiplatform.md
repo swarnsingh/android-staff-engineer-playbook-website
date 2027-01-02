@@ -199,7 +199,7 @@ On iOS, multiplatform Navigation enables a back gesture by default and provides 
 
 ## 4. Accessibility and Platform Behavior Are Release Gates
 
-Compose semantics are mapped to native objects/properties consumed by iOS Accessibility Services. Material-based interfaces generally obtain the mapping automatically, and `testTag` can map to `accessibilityIdentifier` for XCTest. This is a bridge to native accessibility—not evidence that the visual tree consists of UIKit widgets.
+Compose maps semantics to native objects and properties used by iOS accessibility services. Material components generally supply those semantics automatically.
 
 Every shared screen still needs product-level validation:
 
@@ -211,20 +211,9 @@ Every shared screen still needs product-level validation:
 
 Material3 `ColorScheme` does not automatically provide an iOS high-contrast palette. Detect the platform setting and supply verified contrast colors when that requirement applies.
 
-For debugging or XCTest setup, the iOS controller can force accessibility-tree synchronization, but always-on synchronization has a performance cost and should not be enabled blindly in production:
+On Compose Multiplatform 1.13.0, use the default `ComposeUIViewController { App() }` setup in `iosMain`. Compose activates the accessibility tree when UIKit queries its elements. The `accessibilitySyncOptions` setting and `AccessibilitySyncOptions.Always` shown in older examples are absent from the 1.13.0 API. [Compose UI 1.13.0 iOS sources](https://repo.maven.apache.org/maven2/org/jetbrains/compose/ui/ui-iosarm64/1.13.0/ui-iosarm64-1.13.0-sources.jar)
 
-```kotlin
-@OptIn(ExperimentalComposeApi::class)
-ComposeUIViewController(
-    configure = {
-        accessibilitySyncOptions = AccessibilitySyncOptions.Always(
-            debugLogger = null,
-        )
-    },
-) {
-    App()
-}
-```
+For XCTest, add a stable `Modifier.testTag` to an exposed Compose element and query it by its mapped `accessibilityIdentifier`. Use Accessibility Inspector or XCTest audits to inspect the exposed elements, and test VoiceOver reading order, announcements, and actions on an iOS device. [iOS accessibility testing with XCTest](https://kotlinlang.org/docs/multiplatform/compose-ios-accessibility.html#test-accessibility-with-xctest-framework)
 
 ---
 
@@ -336,7 +325,7 @@ Automatic mapping is the foundation. Real completion requires correct semantics,
 - [Navigation in Compose Multiplatform](https://kotlinlang.org/docs/multiplatform/compose-navigation.html)
 - [Compose and SwiftUI integration](https://kotlinlang.org/docs/multiplatform/compose-swiftui-integration.html)
 - [Compose and UIKit integration](https://kotlinlang.org/docs/multiplatform/compose-uikit-integration.html)
-- [iOS accessibility support](https://kotlinlang.org/docs/multiplatform/compose-ios-accessibility.html)
+- [iOS accessibility testing with XCTest](https://kotlinlang.org/docs/multiplatform/compose-ios-accessibility.html#test-accessibility-with-xctest-framework)
 - [Android-only Compose components](https://kotlinlang.org/docs/multiplatform/compose-android-only-components.html)
 - [Compose Multiplatform 1.11.0 release](https://blog.jetbrains.com/kotlin/2026/05/compose-multiplatform-1-11-0/)
 - [`resource-sharing.md`](resource-sharing.md) — resource packaging, localization, and platform overrides.

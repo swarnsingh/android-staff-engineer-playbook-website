@@ -3,7 +3,7 @@
     "path": "mobile-system-design/offline-sync",
     "figure": 0,
     "problem": "How does the outbox recover after the network returns, even if the app dies mid-push?",
-    "reading": "Room holds the notes and the outbox. PushWorker drains the outbox to the Sync API and writes the answers back in one transaction. Each op's clientId makes a replay safe; that is this design's server contract, not a WorkManager guarantee.",
+    "reading": "PushWorker applies server responses in Room. Stable operation IDs make replay safe. Acknowledgements settle matching rows, and conflicts preserve ordered edits and deletes in the inbox before removing them from delivery.",
     "groups": [
       {
         "id": "database",
@@ -53,7 +53,7 @@
       {
         "from": "worker",
         "to": "notes",
-        "label": "writes versions, conflict copies"
+        "label": "writes accepted versions"
       }
     ],
     "sources": [
@@ -388,7 +388,7 @@
     "path": "mobile-system-design/feature-flags-and-remote-config",
     "figure": 0,
     "problem": "How can a flag change reach the app without blocking startup or flipping a feature mid-session?",
-    "reading": "The repository serves the active FlagSet from memory, seeded from the disk snapshot. A background fetch is written to disk; LIVE flags join the active set now and the rest wait as the pending snapshot.",
+    "reading": "The repository serves active values from memory. Under one lock it checks the captured scope instance and revision, saves the accepted snapshot, and publishes live values. A foreground boundary projects the remaining session values from that accepted revision.",
     "groups": [
       {
         "id": "server",
@@ -423,17 +423,17 @@
       {
         "from": "repo",
         "to": "disk",
-        "label": "writes candidate"
+        "label": "saves accepted revision"
       },
       {
         "from": "repo",
         "to": "flow",
-        "label": "publishes"
+        "label": "publishes live values"
       },
       {
         "from": "repo",
         "to": "pending",
-        "label": "stages"
+        "label": "supplies at boundary"
       },
       {
         "from": "flow",
@@ -450,7 +450,7 @@
       "repo": "FlagsRepository",
       "disk": "Snapshot store",
       "flow": "Active FlagSet",
-      "pending": "Pending snapshot",
+      "pending": "Session values",
       "screen": "Checkout screen",
       "event": "What happens"
     }
@@ -525,7 +525,7 @@
     "path": "mobile-system-design/analytics-sdk",
     "figure": 0,
     "problem": "How do queued events survive crashes and offline time, and still flush when a batch is too large?",
-    "reading": "Feature code calls track, the interceptors filter and redact, and Room holds every committed event. The scheduler starts one unique FlushWorker, which deletes a batch on acknowledgement, keeps it on a retryable failure and drops it only when it can never succeed.",
+    "reading": "Feature code captures context before the interceptors prepare its event. The current generation controls admission to Room. One unique worker rechecks generation and consent before upload, and acknowledgements settle delivered rows.",
     "groups": [
       {
         "id": "app",
@@ -555,7 +555,7 @@
       {
         "from": "chain",
         "to": "queue",
-        "label": "enqueues"
+        "label": "enqueue if current"
       },
       {
         "from": "queue",
@@ -570,7 +570,7 @@
       {
         "from": "worker",
         "to": "api",
-        "label": "uploads a batch"
+        "label": "check then hand off"
       },
       {
         "from": "worker",
@@ -670,7 +670,7 @@
     "path": "mobile-system-design/file-downloader",
     "figure": 0,
     "problem": "How does a large download survive a dropped network or a killed process, resuming where the server allows it, without exposing a partial file?",
-    "reading": "The caller enqueues into Room. A worker plans chunks in the ledger and fetches them in parallel into part files, then assembles the final file once every chunk is done.",
+    "reading": "Room reserves the destination for one transfer. Its worker writes bounded parallel chunks and verifies the private staging file. Before the atomic move, the worker records the digest so a retry can recognise the installed file.",
     "groups": [
       {
         "id": "app",
@@ -701,7 +701,7 @@
       {
         "from": "caller",
         "to": "ledger",
-        "label": "enqueues"
+        "label": "reserves destination"
       },
       {
         "from": "worker",
@@ -721,7 +721,7 @@
       {
         "from": "parts",
         "to": "final",
-        "label": "assembled, renamed"
+        "label": "verified, atomically moved"
       }
     ],
     "sources": [
@@ -1285,7 +1285,7 @@
     "path": "mobile-system-design/collaborative-editing",
     "figure": 0,
     "problem": "How can an edit stay safe across a crash and an offline restart when acks and snapshots arrive at different times?",
-    "reading": "Local and remote ops both enter the op log before they’re shown. A snapshot transaction removes only the settled rows it contains. On restart the model replays what’s left, then the socket exchanges missing ops.",
+    "reading": "Local and remote operations reach the log before readers see them. Compaction merges durable update bytes into the snapshot and removes only selected settled rows in the same transaction. Restart loads the snapshot and replays the entire remaining log.",
     "groups": [
       {
         "id": "app",
@@ -1347,7 +1347,7 @@
       {
         "from": "log",
         "to": "snapshot",
-        "label": "settled rows, same transaction"
+        "label": "merges settled update bytes"
       },
       {
         "from": "snapshot",
