@@ -27,6 +27,7 @@ Use a Python with `website/requirements.txt` installed (the owner's venv: `../an
 | Everything CI runs (tests, docs check, script syntax) | `python3 website/tools/dev.py ci` |
 | Fresh browser evidence (six audits) | `python3 website/tools/dev.py audit <review-folder>` |
 | Check navigation and destinations, refresh the gate and run the real build | `python3 website/tools/dev.py gate <review-folder>` |
+| Before a branch push: check the exact commit from a clean copy (2 to 3 minutes, no network) | `python3 website/tools/push_check.py verify HEAD` |
 | Preview locally | `python3 -m http.server 4177 --directory website/dist` after `build` |
 
 ## Publishing a change to shared reader files
@@ -52,6 +53,14 @@ Content-only edits to blend files also change fingerprints, so they follow the s
 - **External links** change without notice. Run `dev.py links` before a release, and report its date and counts. Only "confirmed missing" (404 or 410 twice) is a broken link. "Refuse automated requests" and "did not answer" mean not verified, so open those in a browser. Results stay in `website/.cache/external-links.json`.
 - **A bad link in an original chapter** is fixed in the source playbook, never here.
 - **Formulas** such as `$O(N^2)$` become HTML in `math_text.py`, with no library. It covers the commands the chapters use. A new command stops the build: add it to `SYMBOLS` or `WORDS`, with a test.
+
+### Checking a push
+
+- **Before you push a branch, run `push_check.py verify HEAD`.** It exports that commit to a temporary folder and runs the real build with the publication gate, then the `navigation` and `destinations` checks, with the commit's own tools. Uncommitted and untracked files cannot hide a fault or cause one. It never refreshes evidence.
+- **Optional hook.** `python3 website/tools/push_check.py install` makes `git push` do this by itself. `status` says whether it is on and `remove` turns it off. Git keeps hooks outside the repository, so each clone must install it, and one installation covers all worktrees of that clone. Ask the owner before you install it on their computer. It never replaces another hook and never touches global settings.
+- **With the hook on,** a push takes two to three minutes, so allow for it or run it in the background. Commits are not checked, only branch pushes. Tags and deletions are skipped and say so. A commit without `push_check.py` is refused: bring its branch up to date with `main` first.
+- **A failed check stops the push and nothing is sent.** Fix the fault in a new commit. `git push --no-verify` skips the hook; agents need the owner's approval to use it.
+- **Not included:** external links (`dev.py links`), the six audits, `dev.py frames` and `dev.py ci`. A passed push check does not replace the publishing steps above.
 
 ## Parallel work: one LLM owns one whole topic
 
