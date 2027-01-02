@@ -24,3 +24,12 @@ The checks below use the existing local Python, Java, and Chromium toolchains. S
 - The other five browser audits passed: Binder 560 checks, motion 13, refinement 69, UX 278, and tampering protection 31. Kotlin compilation evidence was carried forward only for the unchanged Engineering Fundamentals fragments. The gate rechecks the recorded fragment and fixture hashes.
 - The published-path navigation audit passed for 301 pages, with 4,874 in-page targets, 163 clicks, 726 tab-bar samples, 36 Focus checks, and 194 formula renderings. It reported zero problems.
 - The real build passed the publication gate against the refreshed fingerprints and browser evidence.
+
+## Update after website PRs #39 and #41
+
+`main` at `b704797` was merged into this branch. The only conflict was the evidence pointer in `validation.json`; it names this folder again, and the gate recalculated the fingerprints.
+
+- The built site is byte-identical to this branch before the merge (666 files), so the browser audits and frame checks above still describe the published pages. They were not run again.
+- The new destination check found no wrong links. It listed four links with three new labels. Each was read in its sentence and added to `website/content/link-destinations.json`: "biometric-bound keys", "durable outbox example" and "offline sync write path".
+- Of 12,832 internal links, 12,525 match the mapping and 307 wait for the owner's decision, as on `main`. None is unreviewed.
+- The navigation and destination checks and the publication gate passed on the combined content. `navigation.json` and `destinations.json` hold the results.
