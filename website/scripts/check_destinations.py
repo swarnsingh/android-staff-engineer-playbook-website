@@ -186,6 +186,8 @@ class Mapping:
         order = self.order.get(topic, [])
         if place == 'skip':
             return Target(page, '#main'), 'navigation'
+        if place == 'brand':   # the name and logo in the top bar
+            return Target(''), 'navigation'
         if place == 'breadcrumb' or place == 'footer':
             wanted = self.topics[topic]['title'] + ('' if place == 'breadcrumb' else ' learning path')
             return (Target(topic) if label == wanted else None), 'navigation'

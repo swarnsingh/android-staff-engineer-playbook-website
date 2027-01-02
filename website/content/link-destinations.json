@@ -657,7 +657,6 @@
   }
  },
  "review": [
-  {"page": "*", "place": "brand", "label": "▤learn how it worksengineering playbook", "goes_to": "* # #problem", "why": "The name and logo in the top bar lead to the start of the same page. Readers usually expect the home page."},
   {"page": "backend-for-mobile/sse-vs-websockets", "label": "canonical lifecycle and FCM model", "goes_to": "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets # 2. The Battery Cost of WebSockets", "why": "The section name speaks about battery cost, not about a lifecycle or FCM model."},
   {"page": "kotlin/language-core/value-classes", "label": "binary-compatibility rules", "goes_to": "android/kotlin-multiplatform/binary-compatibility-api-evolution", "why": "The sentence is about value classes, which the target chapter never mentions."},
   {"page": "career/writing-rfcs", "label": "SLO definitions", "goes_to": "observability/slos # Mobile Implementation (Android)", "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite."},
