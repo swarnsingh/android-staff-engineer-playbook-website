@@ -10,9 +10,9 @@
 // It serves the site itself, under its real base path, and makes no external requests.
 import { createRequire } from 'module';
 import fs from 'fs';
-import http from 'http';
 import path from 'path';
 import zlib from 'zlib';
+import { serve } from './site_server.mjs';
 
 const [, , pptr, distDir, resultFile] = process.argv;
 const puppeteer = createRequire(path.join(pptr, 'package.json'))(pptr);
@@ -21,27 +21,9 @@ const WORKERS = Number(process.env.NAVIGATION_WORKERS || 6);
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 // --- The site, served as GitHub Pages serves it ----------------------------------------------------
-const files = fs.readdirSync(dist, { recursive: true }).filter(f => f.endsWith('index.html')).sort();
-const base = /data-base="([^"]*)"/.exec(fs.readFileSync(path.join(dist, 'kotlin/index.html'), 'utf8'))[1];
+const site = await serve(dist);
+const { files, base, routes, fileFor, origin } = site;
 const catalog = JSON.parse(fs.readFileSync(path.join(dist, 'nav-data.js'), 'utf8').split('=').slice(1).join('=').trim().replace(/;$/, ''));
-const routes = files.map(f => base + f.replace(/index\.html$/, '').split(path.sep).join('/'));
-const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
-const isDir = f => fs.existsSync(f) && fs.statSync(f).isDirectory();
-function fileFor(pathname) {
-  if (!pathname.startsWith(base)) return null;
-  let file = path.resolve(dist, decodeURIComponent(pathname.slice(base.length)));
-  if (file !== dist && !file.startsWith(dist + path.sep)) return null;
-  if (isDir(file)) file = path.join(file, 'index.html');
-  return fs.existsSync(file) ? file : null;
-}
-const server = http.createServer((request, response) => {
-  const file = fileFor(new URL(request.url, 'http://site').pathname);
-  if (!file) { response.writeHead(404); response.end(); return; }
-  response.writeHead(200, { 'content-type': types[path.extname(file)] || 'application/octet-stream' });
-  fs.createReadStream(file).pipe(response);
-});
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const origin = `http://127.0.0.1:${server.address().port}`;
 
 // --- Results ----------------------------------------------------------------------------------------
 const counts = { pages: 0, links: 0, reachable: 0, inPageLinks: 0, clicks: 0, barChecks: 0, focusChecks: 0, icons: 0, formulas: 0 };
@@ -354,7 +336,7 @@ async function worker() {
 }
 await Promise.all(Array.from({ length: WORKERS }, worker));
 destinations();
-server.close();
+site.close();
 if (counts.pages !== routes.length) problem('check incomplete', 'all pages', `${counts.pages} of ${routes.length} pages checked`);
 problems.sort((a, b) => (a.kind + a.where + a.detail).localeCompare(b.kind + b.where + b.detail));
 const result = { done: true, ok: !problems.length, base, ...counts, themes: 4, problems };

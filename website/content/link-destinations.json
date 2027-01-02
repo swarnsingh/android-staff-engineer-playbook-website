@@ -1,0 +1,667 @@
+{
+ "about": "Where internal links must lead, written from the chapter sources and reviewed by hand, never copied from the built links. website/scripts/check_destinations.py reads it; AGENTS.md says how to change it. A destination is a page, or \"page # Section heading\".",
+ "site_pages": {"": "Understand how software works.", "design-system": "A clear picture.A mechanism you can follow."},
+ "topics": {
+  "engineering-fundamentals": {"title": "Engineering Fundamentals", "phases": [
+   {"phase": "Phase 1 — Core vocabulary", "chapters": {
+    "engineering-fundamentals/complexity-analysis": "Complexity Analysis",
+    "engineering-fundamentals/latency-vs-throughput": "Latency vs Throughput",
+    "engineering-fundamentals/sync-vs-async": "Sync vs Async",
+    "engineering-fundamentals/coupling-vs-cohesion": "Coupling vs Cohesion",
+    "engineering-fundamentals/immutability": "Immutability"
+   }},
+   {"phase": "Phase 2 — State and coordination", "chapters": {
+    "engineering-fundamentals/state-machines": "State Machines",
+    "engineering-fundamentals/queues": "Queues",
+    "engineering-fundamentals/event-driven-architecture": "Event-Driven Architecture (EDA)",
+    "engineering-fundamentals/serialization": "Serialization"
+   }},
+   {"phase": "Phase 3 — Production failure behavior", "chapters": {
+    "engineering-fundamentals/caching": "Caching",
+    "engineering-fundamentals/backpressure": "Backpressure",
+    "engineering-fundamentals/time-and-clocks": "Time & Clocks",
+    "engineering-fundamentals/fault-tolerance": "Fault Tolerance"
+   }}
+  ]},
+  "computer-science": {"title": "Computer Science", "phases": [
+   {"phase": "Phase 1 — Data structures", "chapters": {
+    "computer-science/big-o": "Big-O",
+    "computer-science/arrays-and-strings": "Arrays and Strings",
+    "computer-science/linked-lists-stacks-queues": "Linked Lists, Stacks, and Queues",
+    "computer-science/hashing": "Hashing",
+    "computer-science/trees": "Trees",
+    "computer-science/graphs": "Graphs",
+    "computer-science/heaps-and-priority-queues": "Heaps and Priority Queues"
+   }},
+   {"phase": "Phase 2 — Algorithms", "chapters": {
+    "computer-science/sorting-and-searching": "Sorting and Searching",
+    "computer-science/recursion-backtracking": "Recursion and Backtracking",
+    "computer-science/dynamic-programming": "Dynamic Programming",
+    "computer-science/greedy-and-intervals": "Greedy Algorithms and Intervals"
+   }},
+   {"phase": "Phase 3 — Systems", "chapters": {
+    "computer-science/system-complexity": "System Complexity"
+   }}
+  ]},
+  "principles": {"title": "Principles", "phases": [
+   {"phase": "Phase 1 — Responsibilities and contracts", "chapters": {
+    "principles/simplicity": "Simplicity",
+    "principles/single-responsibility": "Single Responsibility Principle (SRP)",
+    "principles/least-knowledge": "Least Knowledge (Law of Demeter)",
+    "principles/composition-over-inheritance": "Composition Over Inheritance",
+    "principles/make-invalid-states-impossible": "Make Invalid States Impossible"
+   }},
+   {"phase": "Phase 2 — Locality and simplicity", "chapters": {
+    "principles/locality-of-reference": "Locality of Reference",
+    "principles/progressive-disclosure": "Progressive Disclosure",
+    "principles/prefer-deletion": "Prefer Deletion"
+   }},
+   {"phase": "Phase 3 — Failure and change", "chapters": {
+    "principles/design-for-failure": "Design for Failure",
+    "principles/determinism": "Determinism",
+    "principles/optimize-for-change": "Optimize for Change"
+   }}
+  ]},
+  "patterns": {"title": "Patterns", "phases": [
+   {"phase": "Phase 1 — Boundaries and object collaboration", "chapters": {
+    "patterns/repository": "Repository Pattern",
+    "patterns/adapter": "Adapter Pattern",
+    "patterns/factory": "Factory Pattern",
+    "patterns/builder": "Builder Pattern",
+    "patterns/strategy": "Strategy Pattern",
+    "patterns/decorator": "Decorator Pattern",
+    "patterns/observer": "Observer Pattern",
+    "patterns/state": "State Pattern",
+    "patterns/command": "Command Pattern"
+   }},
+   {"phase": "Phase 2 — Resilience and distributed recovery", "chapters": {
+    "patterns/retry": "Retry Pattern",
+    "patterns/circuit-breaker": "Circuit Breaker Pattern",
+    "patterns/saga": "Saga Pattern"
+   }}
+  ]},
+  "kotlin": {"title": "Kotlin", "phases": [
+   {"phase": "Phase 1 — Language core", "chapters": {
+    "kotlin/language-core/variables": "Variables",
+    "kotlin/language-core/null-safety": "Null Safety",
+    "kotlin/language-core/functions": "Functions",
+    "kotlin/language-core/extensions": "Extensions",
+    "kotlin/language-core/data-classes": "Data Classes",
+    "kotlin/language-core/value-classes": "Value Classes",
+    "kotlin/language-core/sealed-classes": "Sealed Classes and Interfaces",
+    "kotlin/language-core/delegation": "Delegation"
+   }},
+   {"phase": "Phase 2 — Type-system and API design", "chapters": {
+    "kotlin/type-system/generics": "Generics",
+    "kotlin/type-system/variance": "Variance (Covariance and Contravariance)"
+   }},
+   {"phase": "Phase 3 — Compiler features and metaprogramming", "chapters": {
+    "kotlin/compiler-features/inline-functions": "Inline Functions",
+    "kotlin/compiler-features/reified-types": "Reified Types"
+   }},
+   {"phase": "Phase 4 — Coroutines and Flow", "chapters": {
+    "kotlin/coroutines-and-flow/coroutines": "Coroutines",
+    "kotlin/coroutines-and-flow/channels-and-select": "Channels and Select",
+    "kotlin/coroutines-and-flow/flow-operators-and-backpressure": "Flow Operators and Backpressure",
+    "kotlin/coroutines-and-flow/callbackflow-and-bridging-callbacks": "callbackFlow and Bridging Callbacks",
+    "kotlin/coroutines-and-flow/coroutines-debugging-and-profiling": "Coroutines Debugging and Profiling",
+    "kotlin/coroutines-and-flow/test-dispatchers-virtual-time": "Test Dispatchers and Virtual Time"
+   }},
+   {"phase": "Phase 5 — Runtime and JVM interoperability", "chapters": {
+    "kotlin/runtime-and-jvm/memory-model": "The Memory Model (JVM, ART, and Android Leaks)",
+    "kotlin/runtime-and-jvm/jvm-interop": "JVM Interop",
+    "kotlin/runtime-and-jvm/bytecode": "Kotlin: Bytecode and Decompilation"
+   }},
+   {"phase": "Phase 6 — Current release delta (read last and re-check regularly)", "chapters": {
+    "kotlin/version-updates/kotlin-2-4-update": "Kotlin 2.4 Update for Android and KMP",
+    "kotlin/version-updates/kotlin-2-5-update": "Kotlin 2.5 Update for Android and KMP"
+   }}
+  ]},
+  "android": {"title": "Android", "phases": [
+   {"phase": "Phase 1 — Lifecycle, state, and app architecture", "chapters": {
+    "android/architecture/activity": "The Activity",
+    "android/architecture/fragment": "The Fragment",
+    "android/architecture/viewmodel": "ViewModel",
+    "android/architecture/savedstatehandle": "SavedStateHandle",
+    "android/architecture/process-death-and-state-restoration": "Process Death and State Restoration",
+    "android/architecture/navigation": "Navigation",
+    "android/architecture/mvvm-vs-mvi": "MVVM vs. MVI: State Management Architectures",
+    "android/architecture/state-management": "State Management — Holders, Hoisting, and UDF",
+    "android/architecture/modularization-strategies": "Modularization Strategies: From Monolith to Feature-API"
+   }},
+   {"phase": "Phase 2 — Data ownership and dependency boundaries", "chapters": {
+    "android/data-and-di/repository-source-of-truth": "Repository Source of Truth",
+    "android/data-and-di/room": "Room",
+    "android/data-and-di/datastore": "DataStore",
+    "android/data-and-di/room-vs-datastore": "Room vs Proto DataStore: Local Data Strategies",
+    "android/data-and-di/storage-and-content-sharing": "Android Storage and Content Sharing",
+    "android/data-and-di/paging": "Paging",
+    "android/data-and-di/dependency-injection": "Dependency Injection (Hilt & Dagger)",
+    "android/data-and-di/components": "Hilt Components — Hierarchy, Lifetimes, and Scope",
+    "android/data-and-di/scopes": "Scopes — Hilt DI Scopes vs Coroutine Scopes",
+    "android/data-and-di/hilt-vs-koin-vs-manual-di": "Dependency Injection: Hilt vs Koin vs Manual DI"
+   }},
+   {"phase": "Phase 3 — Compose runtime and UI architecture", "chapters": {
+    "android/compose/compose-runtime": "Compose Runtime — Composer, Slot Table, and the Engine",
+    "android/compose/snapshot-system": "The Snapshot System — Compose's MVCC for UI State",
+    "android/compose/recomposition-and-state": "Recomposition and State",
+    "android/compose/stability": "Compose Stability — @Stable, @Immutable, and Why Your UI Recomposes",
+    "android/compose/modifiers-and-layout": "Modifiers and Layout",
+    "android/compose/custom-layout-measurement": "Custom Layout and Measurement",
+    "android/compose/side-effects": "Side Effects in Compose",
+    "android/compose/compose-navigation": "Compose Navigation — Nav 2 and Nav 3",
+    "android/compose/adaptive-compose-large-screens": "Adaptive Compose and Large Screens",
+    "android/compose/form-factors-matrix": "Form Factors Decision Matrix (Wear, TV, Auto, Widgets)",
+    "android/compose/compose-accessibility": "Compose Accessibility",
+    "android/compose/view-interop-and-migration": "View Interop & Compose Migration Strategy",
+    "android/compose/compose-performance-tooling": "Compose Performance Tooling"
+   }},
+   {"phase": "Phase 4 — Concurrency and background execution", "chapters": {
+    "android/architecture/structured-concurrency": "Structured Concurrency",
+    "android/architecture/flow": "Flow",
+    "android/concurrency/coroutines-under-the-hood": "Coroutines Under the Hood",
+    "android/concurrency/threads-and-looper": "Threads, Loopers, and Handlers",
+    "android/concurrency/shared-flow-and-state-flow": "SharedFlow and StateFlow",
+    "android/concurrency/synchronization-and-mutex": "Synchronization and Mutex",
+    "android/concurrency/services": "Services",
+    "android/concurrency/workmanager": "WorkManager",
+    "android/concurrency/battery-optimizations": "Battery Optimizations: Doze and App Standby"
+   }},
+   {"phase": "Phase 5 — Networking, security, device APIs, and media", "chapters": {
+    "android/networking-and-security/retrofit-and-okhttp": "Retrofit and OkHttp",
+    "android/networking-and-security/ktor-vs-retrofit": "Ktor vs Retrofit+OkHttp — Android Networking Decision",
+    "android/networking-and-security/graphql": "GraphQL (Apollo)",
+    "android/networking-and-security/networkcallback-metered-vpn-captive-portal": "NetworkCallback, Metered Networks, VPNs, and Captive Portals",
+    "android/networking-and-security/security-and-keystore": "Android Keystore — Platform Application",
+    "android/networking-and-security/device-connectivity-and-location": "Device Connectivity and Location",
+    "android/data-and-di/health-connect": "Health Connect Architecture",
+    "android/networking-and-security/webview-and-hybrid": "WebView & Hybrid Architecture",
+    "android/media/media3-player-architecture": "Media3 & ExoPlayer: Player Architecture",
+    "android/media/camerax-capture-architecture": "CameraX Capture Architecture"
+   }},
+   {"phase": "Phase 6 — Testing strategy", "chapters": {
+    "android/testing/testing-strategy": "Testing Strategy at Scale",
+    "android/testing/unit-testing": "Unit Testing — JUnit, MockK, Turbine, Coroutines Test",
+    "android/testing/ui-testing": "UI Testing — Compose, Espresso, Robolectric, Paparazzi"
+   }},
+   {"phase": "Phase 7: Performance and Android observability", "chapters": {
+    "android/performance/startup": "App Startup — Cold, Warm, Hot and the First Frame",
+    "android/performance/jank": "Jank (Dropped Frames)",
+    "android/performance/rendering": "Rendering — RenderThread, Skia, and the 16ms Budget",
+    "android/performance/anrs": "Application Not Responding (ANR)",
+    "android/performance/memory-management-and-leaks": "Memory Management and Leaks",
+    "android/performance/native-memory-bitmaps": "Native Memory and Bitmaps",
+    "android/performance/app-size-and-r8": "App Size and R8 (ProGuard)",
+    "android/performance/baseline-profiles": "Baseline Profiles",
+    "android/performance/macrobenchmark-and-perfetto": "Macrobenchmark and Perfetto",
+    "android/performance/battery-power-profiling": "Battery and Power Profiling",
+    "android/performance/network-radio-wakeups": "Network Radio Wakeups",
+    "android/performance/thermal-low-end-device-strategy": "Thermal and Low-End Device Strategy",
+    "android/observability/logging": "Logging (Logcat and Timber)",
+    "android/observability/crash-monitoring": "Crash Monitoring (Firebase Crashlytics)",
+    "android/observability/mobile-apm-and-rum": "Mobile APM & RUM (Application Performance Monitoring)"
+   }},
+   {"phase": "Phase 8 — Build tooling and operating-system internals", "chapters": {
+    "android/build-tooling/gradle-and-build-systems": "Gradle and Build Systems",
+    "android/build-tooling/multi-module": "Multi-Module Android — Project Structure at Scale",
+    "android/build-tooling/convention-plugins": "Convention Plugins — Gradle's Build Logic as Code",
+    "android/build-tooling/ksp": "KSP — Kotlin Symbol Processing",
+    "android/os-internals/intent-resolution-and-manifest": "Intent Resolution and the Manifest",
+    "android/os-internals/broadcast-receivers": "Broadcast Receivers",
+    "android/os-internals/content-providers-and-contentresolver": "Content Providers and ContentResolver",
+    "android/os-internals/permissions-and-app-ops": "Permissions and AppOps",
+    "android/os-internals/activitymanager-process-lifecycle": "ActivityManager and Process Lifecycle",
+    "android/os-internals/package-manager-installation-classloading": "Package Manager, Installation, and Class Loading",
+    "android/os-internals/the-binder": "The Binder (Inter-Process Communication)",
+    "android/os-internals/the-zygote": "The Zygote",
+    "android/os-internals/art-and-dalvik": "ART and Dalvik (The Android Runtime)"
+   }},
+   {"phase": "Phase 9 — Kotlin Multiplatform specialization (optional)", "chapters": {
+    "android/kotlin-multiplatform/kmp-decision-matrix": "KMP Decision Matrix",
+    "android/kotlin-multiplatform/foundations/overview-and-k1-vs-k2": "Kotlin Multiplatform: Overview & The K2 Compiler",
+    "android/kotlin-multiplatform/shared-domain-boundaries": "Shared Domain Boundaries in KMP",
+    "android/kotlin-multiplatform/foundations/architecture-and-module-boundaries": "KMP Architecture & Module Boundaries",
+    "android/kotlin-multiplatform/tooling/build-system-and-source-sets": "KMP Build System & Source Sets",
+    "android/kotlin-multiplatform/ecosystem/libraries-ecosystem": "KMP Libraries & Ecosystem Evaluation",
+    "android/kotlin-multiplatform/ecosystem/networking-with-ktor": "Networking with Ktor in KMP",
+    "android/kotlin-multiplatform/ecosystem/persistence": "Persistence in KMP",
+    "android/kotlin-multiplatform/ecosystem/dependency-injection": "Dependency Injection in KMP",
+    "android/kotlin-multiplatform/ui-sharing/compose-multiplatform": "Compose Multiplatform",
+    "android/kotlin-multiplatform/ui-sharing/resource-sharing": "Resource Sharing in KMP",
+    "android/kotlin-multiplatform/production/concurrency-and-memory": "Concurrency & The Kotlin/Native Memory Model",
+    "android/kotlin-multiplatform/tooling/swift-interop": "Swift Interop, SKIE, and Swift Export",
+    "android/kotlin-multiplatform/tooling/ios-distribution": "iOS Distribution: From Kotlin Framework to Xcode",
+    "android/kotlin-multiplatform/binary-compatibility-api-evolution": "Binary Compatibility and API Evolution",
+    "android/kotlin-multiplatform/production/testing-and-mocking": "Testing and Test Doubles in Kotlin Multiplatform",
+    "android/kotlin-multiplatform/kmp-observability-crash-symbolication": "KMP Observability and Crash Symbolication",
+    "android/kotlin-multiplatform/production/ci-cd-for-kmp": "CI/CD for Kotlin Multiplatform",
+    "android/kotlin-multiplatform/production/adoption-and-migration": "KMP Adoption & Migration Strategy"
+   }}
+  ]},
+  "mobile-system-design": {"title": "Mobile System Design", "phases": [
+   {"phase": "Phase 1 — The design method and non-functional requirements", "chapters": {
+    "mobile-system-design/design-framework": "Mobile System Design Framework (Interview Approach)",
+    "mobile-system-design/non-functional-requirements": "Non-Functional Requirements (NFR Checklist for Mobile System Design)",
+    "mobile-system-design/performance": "Mobile Performance (Frame Rate, Memory, Battery, Network)",
+    "mobile-system-design/accessibility": "Accessibility (a11y) for Android",
+    "mobile-system-design/localization-and-internationalization": "Localization & Internationalization (L10n / i18n)",
+    "mobile-system-design/security-and-privacy": "Security & Privacy (Android Mobile)",
+    "mobile-system-design/versioning-and-backward-compatibility": "Versioning & Backward Compatibility (Mobile)"
+   }},
+   {"phase": "Phase 2 — Common mobile platform building blocks", "chapters": {
+    "mobile-system-design/app-startup": "App Startup (Cold-Start Optimisation)",
+    "mobile-system-design/authentication": "Authentication (OAuth 2.0 + OIDC + Token Storage)",
+    "mobile-system-design/deep-links-and-universal-links": "Deep Links & App Links (Android Universal Links)",
+    "mobile-system-design/push-notifications": "Push Notifications (FCM Client-Side)",
+    "mobile-system-design/feature-flags-and-remote-config": "Feature Flags & Remote Config",
+    "mobile-system-design/telemetry-sdk": "Telemetry SDK (Crash + Performance)",
+    "mobile-system-design/analytics-sdk": "Analytics SDK (Product Events)"
+   }},
+   {"phase": "Phase 3 — Bounded data and delivery problems", "chapters": {
+    "mobile-system-design/image-loading": "Image Loading Library (Coil / Glide-style)",
+    "mobile-system-design/file-downloader": "File Downloader Library",
+    "mobile-system-design/caching-library": "Caching Library",
+    "mobile-system-design/pagination": "Pagination Library",
+    "mobile-system-design/typeahead-autocomplete-search": "Typeahead / Autocomplete",
+    "mobile-system-design/search": "Search Experience (Mobile)",
+    "mobile-system-design/notification-system": "Notification System (End-to-End)"
+   }},
+   {"phase": "Phase 4 — Offline, feed, and real-time state", "chapters": {
+    "mobile-system-design/offline-sync": "Offline Sync (Notes / Tasks / CRM-style)",
+    "mobile-system-design/news-feed": "News Feed (Instagram / Twitter-style)",
+    "mobile-system-design/chat-messaging": "Chat / Messaging App",
+    "mobile-system-design/collaborative-editing": "Collaborative Editing (Google Docs / Figma-style)"
+   }},
+   {"phase": "Phase 5 — Location, money, and media systems", "chapters": {
+    "mobile-system-design/google-maps-location-system": "Maps + Location System (Google Maps-style)",
+    "mobile-system-design/ride-hailing": "Ride-Hailing (Uber / Lyft-style)",
+    "mobile-system-design/payment-flow": "Payment Flow (Card Checkout)",
+    "mobile-system-design/play-billing-and-subscriptions": "Play Billing: IAP & Subscriptions",
+    "mobile-system-design/stock-trading-app": "Stock Trading App (Robinhood-style)",
+    "mobile-system-design/youtube-video-streaming": "Video Streaming (YouTube / Netflix-style)"
+   }},
+   {"phase": "Phase 6 — Advanced platform and experimentation design", "chapters": {
+    "mobile-system-design/a-b-testing-infrastructure": "A/B Testing Infrastructure",
+    "mobile-system-design/experimentation-platform": "Experimentation Platform (Beyond A/B)",
+    "mobile-system-design/server-driven-ui": "Server-Driven UI (SDUI)",
+    "mobile-system-design/on-device-ai": "On-Device AI (Gemini Nano, ML Kit GenAI, LiteRT)"
+   }}
+  ]},
+  "reference-architectures": {"title": "Reference Architectures", "phases": [
+   {"phase": "Phase 1 — Product and store flows", "chapters": {
+    "reference-architectures/consumer-app": "Consumer App — Reference Architecture",
+    "reference-architectures/e-commerce-app": "E-Commerce App — Reference Architecture",
+    "reference-architectures/merchant-app": "Merchant App — Reference Architecture"
+   }},
+   {"phase": "Phase 2 — Durability and trust", "chapters": {
+    "reference-architectures/offline-first-app": "Offline-First App — Reference Architecture",
+    "reference-architectures/banking-app": "Banking App — Reference Architecture"
+   }},
+   {"phase": "Phase 3 — Real-time and media", "chapters": {
+    "reference-architectures/ride-hailing-app": "Ride-Hailing App — Reference Architecture",
+    "reference-architectures/social-media-app": "Social Media App — Reference Architecture",
+    "reference-architectures/video-streaming-app": "Video Streaming App — Reference Architecture"
+   }}
+  ]},
+  "distributed-systems": {"title": "Distributed Systems", "phases": [
+   {"phase": "Phase 1 — Guarantees and client contracts", "chapters": {
+    "distributed-systems/cap-theorem": "CAP Theorem",
+    "distributed-systems/consistency-models": "Consistency Models",
+    "distributed-systems/idempotency": "Idempotency",
+    "distributed-systems/delivery-semantics": "Delivery Semantics",
+    "distributed-systems/mobile-client-consistency-contracts": "Mobile Client Consistency Contracts"
+   }},
+   {"phase": "Phase 2 — Conflict and coordination", "chapters": {
+    "distributed-systems/vector-clocks": "Vector Clocks",
+    "distributed-systems/crdts": "CRDTs",
+    "distributed-systems/lww-vs-crdt": "LWW Registers vs Richer CRDT Semantics",
+    "distributed-systems/consensus-basics": "Consensus Basics",
+    "distributed-systems/replication-and-leader-election": "Replication and Leader Election"
+   }},
+   {"phase": "Phase 3 — Logs and tracing", "chapters": {
+    "distributed-systems/streaming-logs-partitioning": "Streaming Logs and Partitioning",
+    "distributed-systems/distributed-tracing": "Distributed Tracing"
+   }}
+  ]},
+  "backend-for-mobile": {"title": "Backend for Mobile", "phases": [
+   {"phase": "Phase 1 — Mobile API foundations", "chapters": {
+    "backend-for-mobile/bff-pattern": "Backend-for-Mobile (BFF) Pattern",
+    "backend-for-mobile/api-design-for-mobile": "API Design for Mobile",
+    "backend-for-mobile/data-formats": "Data Formats (JSON, Protobuf, FlatBuffers)",
+    "backend-for-mobile/transport-protocols": "Transport Protocols (HTTP/2, HTTP/3, gRPC)"
+   }},
+   {"phase": "Phase 2 — Query contracts", "chapters": {
+    "backend-for-mobile/graphql-vs-rest": "API Contracts: GraphQL vs REST"
+   }},
+   {"phase": "Phase 3 — Live updates and admission", "chapters": {
+    "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets": "Real-Time Data (Push vs Poll vs SSE vs WebSockets)",
+    "backend-for-mobile/sse-vs-websockets": "Real-Time Data: SSE vs WebSockets",
+    "backend-for-mobile/rate-limiting": "Rate Limiting"
+   }}
+  ]},
+  "release-engineering": {"title": "Release Engineering", "phases": [
+   {"phase": "Phase 1 — Artifact trust and automation", "chapters": {
+    "release-engineering/code-signing": "Release Engineering: Code Signing & Play App Signing",
+    "release-engineering/ci-cd-for-mobile": "Release Engineering: CI/CD for Mobile"
+   }},
+   {"phase": "Phase 2 — Distribution and platform compatibility", "chapters": {
+    "release-engineering/app-bundles": "Release Engineering: Android App Bundles (AAB)",
+    "release-engineering/play-store-internals": "Release Engineering: Play Store Internals",
+    "release-engineering/android-developer-verification": "Android Developer Verification",
+    "release-engineering/android-platform-compatibility": "Android Platform Compatibility Program",
+    "release-engineering/16kb-page-sizes": "16 KB Page Sizes: The Native-Code Compliance Gate"
+   }},
+   {"phase": "Phase 3 — Exposure and recovery", "chapters": {
+    "release-engineering/staged-rollouts": "Release Engineering: Staged Rollouts",
+    "release-engineering/crash-rate-gating": "Release Engineering: Crash-Rate Gating (Automated Holds and Halts)",
+    "release-engineering/kill-switches": "Release Engineering: Kill Switches",
+    "release-engineering/release-strategy": "Release Engineering: Release Strategy (Trains, Branches, Cadence)"
+   }}
+  ]},
+  "observability": {"title": "Observability", "phases": [
+   {"phase": "Phase 1 — Signals and correlation", "chapters": {
+    "observability/telemetry-taxonomy": "Telemetry Taxonomy and Signal Selection",
+    "observability/logging": "Logging",
+    "observability/structured-logging": "Structured Logging",
+    "observability/metrics": "Metrics",
+    "observability/tracing": "Tracing",
+    "observability/distributed-tracing": "Distributed Tracing"
+   }},
+   {"phase": "Phase 2 — Reliability contracts", "chapters": {
+    "observability/slis": "Service Level Indicators (SLIs)",
+    "observability/slos": "Service Level Objectives (SLOs)",
+    "observability/error-budgets": "Error Budgets"
+   }},
+   {"phase": "Phase 3 — Response and investigation", "chapters": {
+    "observability/alerting": "Alerting",
+    "observability/dashboards": "Dashboards"
+   }}
+  ]},
+  "platform-engineering": {"title": "Platform Engineering", "phases": [
+   {"phase": "Phase 1 — Paved roads and shared UI", "chapters": {
+    "platform-engineering/internal-developer-platforms": "Platform Engineering: Internal Developer Platforms (IDP)",
+    "platform-engineering/design-systems-architecture": "Platform Engineering: Design Systems Architecture"
+   }},
+   {"phase": "Phase 2 — Distribution and guardrails", "chapters": {
+    "platform-engineering/library-versioning": "Platform Engineering: Library Versioning & Dependency Management",
+    "platform-engineering/sdk-distribution": "Platform Engineering: SDK Distribution & Publishing",
+    "platform-engineering/custom-lint-and-static-analysis": "Custom Lint Rules & Static Analysis as Platform Leverage"
+   }},
+   {"phase": "Phase 3 — Build feedback", "chapters": {
+    "platform-engineering/build-graph-scaling": "Platform Engineering: Build Graph Scaling & Profiling"
+   }},
+   {"phase": "Phase 4 — Investment and engineering practice", "chapters": {
+    "platform-engineering/architecture-economics": "Architecture Economics",
+    "platform-engineering/ai-assisted-engineering": "Responsible AI-Assisted Engineering"
+   }}
+  ]},
+  "security": {"title": "Security", "phases": [
+   {"phase": "Phase 1 — Privacy and policy context", "chapters": {
+    "security/privacy-gdpr-data-residency": "Security and Privacy: GDPR, CCPA and Data Residency",
+    "security/privacy-sandbox": "Privacy Sandbox on Android: Architecture, Phaseout and Migration"
+   }},
+   {"phase": "Phase 2 — Identity and key custody", "chapters": {
+    "security/auth-on-mobile": "Security: Authentication on Mobile (OAuth, PKCE, Tokens, Biometric Step-Up)",
+    "security/secure-storage-on-android": "Secure Storage on Android",
+    "security/key-management": "Security: Key Management & Secrets on Android"
+   }},
+   {"phase": "Phase 3 — Transport and device trust", "chapters": {
+    "security/certificate-pinning": "Security: Certificate Pinning (Defeating Active MITM)",
+    "security/attestation": "Security: App and Device Attestation"
+   }}
+  ]},
+  "leadership": {"title": "Leadership", "phases": [
+   {"phase": "Phase 1 — Operations and reviews", "chapters": {
+    "leadership/incident-response-on-call": "Leadership: Incident Response & On-Call",
+    "leadership/running-a-design-review": "Leadership: Running a Design Review"
+   }},
+   {"phase": "Phase 2 — Influence, mentorship and decisions", "chapters": {
+    "leadership/influence-without-authority": "Leadership: Influence Without Authority",
+    "leadership/technical-mentorship": "Leadership: Technical Mentorship (Scaling Yourself)",
+    "leadership/escalation-and-decision-making": "Leadership: Escalation and Decision Making"
+   }},
+   {"phase": "Phase 3 — Staff assessment", "chapters": {
+    "leadership/staff-engineering-capstones": "Staff Engineering Capstones and Assessment"
+   }}
+  ]},
+  "career": {"title": "Career", "phases": [
+   {"phase": "Phase 1 — Role and scope", "chapters": {
+    "career/senior-to-staff-progression": "Career: The Senior-to-Staff Progression (The Paradigm Shift)",
+    "career/scope-and-ambiguity": "Career: Scope and Ambiguity",
+    "career/technical-leadership": "Career: Technical Leadership"
+   }},
+   {"phase": "Phase 2 — Writing and evidence", "chapters": {
+    "career/writing-rfcs": "Career: Writing Technical Documents (RFCs, ADRs, 1-Pagers)",
+    "career/performance-reviews-and-promotion": "Career: Performance Reviews & The Promotion Packet"
+   }}
+  ]}
+ },
+ "labels": {
+  "ANR": "android/performance/anrs",
+  "ANR diagnosis": "android/performance/anrs",
+  "ANRs": "android/performance/anrs",
+  "Application Not Responding": "android/performance/anrs",
+  "16 KB Page Sizes": "release-engineering/16kb-page-sizes",
+  "16 KB page-size compatibility": "release-engineering/16kb-page-sizes",
+  "16 KB page-size support": "release-engineering/16kb-page-sizes",
+  "2027 Play declaration deadline": "release-engineering/android-platform-compatibility # 2027 Release Calendar",
+  "AAB size gates": "release-engineering/app-bundles",
+  "Adoption & Migration": "android/kotlin-multiplatform/production/adoption-and-migration",
+  "AI-assisted engineering workflow": "platform-engineering/ai-assisted-engineering",
+  "Android GraphQL": "android/networking-and-security/graphql # Production Example",
+  "Android guided sequence": "android # Guided Reading Sequence",
+  "Android Keystore": "android/networking-and-security/security-and-keystore",
+  "Android Logging": "android/observability/logging",
+  "Android Phase 7": "android # Phase 7: Performance and Android observability",
+  "App & Device Attestation": "security/attestation",
+  "App Bundles & Dynamic Delivery": "release-engineering/app-bundles",
+  "App Startup as a system-design concern": "mobile-system-design/app-startup",
+  "Authentication on Mobile": "security/auth-on-mobile",
+  "backend account-to-FCM-installation binding": "mobile-system-design/push-notifications # FCM installation registration",
+  "Baseline Profile": "android/performance/baseline-profiles",
+  "billing architecture": "mobile-system-design/play-billing-and-subscriptions",
+  "Binder": "android/os-internals/the-binder",
+  "canonical crash gate": "release-engineering/crash-rate-gating # 4. The Auto-Halt Workflow",
+  "canonical login integration contract": "security/auth-on-mobile # 2. OAuth 2.0 Authorization Code + PKCE (the Login)",
+  "canonical pinning chapter": "security/certificate-pinning",
+  "canonical sampling contract": "observability/tracing # Sampling contract",
+  "canonical step-up contract": "security/auth-on-mobile # 6. Biometric Step-Up",
+  "capstone rubrics": "leadership/staff-engineering-capstones",
+  "Compose Stability": "android/compose/stability",
+  "Concurrency & Memory Model": "android/kotlin-multiplatform/production/concurrency-and-memory",
+  "Context Parameters": "kotlin/version-updates/kotlin-2-4-update # Context parameters are Stable",
+  "convention plugin": "android/build-tooling/convention-plugins",
+  "CRDT mechanics": "distributed-systems/crdts",
+  "Credential Manager": "security/auth-on-mobile",
+  "Custom Lint Rules & Static Analysis": "platform-engineering/custom-lint-and-static-analysis",
+  "Data Formats (JSON / Protobuf)": "backend-for-mobile/data-formats",
+  "device-RAM-based memory limits": "android/performance/memory-management-and-leaks",
+  "device-test migration guidance": "release-engineering/ci-cd-for-mobile # 7. UI Tests on Firebase Test Lab",
+  "device-test pipeline migration": "release-engineering/ci-cd-for-mobile # 7. UI Tests on Firebase Test Lab",
+  "DEX code optimization": "android/performance/app-size-and-r8 # Play DEX code optimization",
+  "durable copy contract": "patterns/command # Issuing the Command",
+  "error-budget policy": "observability/error-budgets",
+  "Experimental companion extensions and blocks": "kotlin/version-updates/kotlin-2-5-update",
+  "FCM installation registration": "mobile-system-design/push-notifications # FCM installation registration",
+  "FCM registration": "mobile-system-design/push-notifications # FCM installation registration",
+  "Flow in Android Architecture": "android/architecture/flow",
+  "Form Factors Decision Matrix": "android/compose/form-factors-matrix",
+  "four-way comparison": "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets",
+  "fundamentals": "engineering-fundamentals",
+  "gRPC bidirectional streams": "backend-for-mobile/transport-protocols",
+  "Hilt and Coroutine Scopes": "android/data-and-di/scopes",
+  "Hilt Components": "android/data-and-di/components",
+  "idempotency and reconciliation contract": "distributed-systems/idempotency",
+  "immutable static final fields": "android/os-internals/package-manager-installation-classloading",
+  "incident response": "leadership/incident-response-on-call",
+  "Incident Response & On-Call": "leadership/incident-response-on-call",
+  "Internal Developer Platforms (IDP)": "platform-engineering/internal-developer-platforms",
+  "key enrollment guidance": "security/attestation",
+  "Kotlin 2.4 release digest": "kotlin/version-updates/kotlin-2-4-update",
+  "Kotlin 2.5": "kotlin/version-updates/kotlin-2-5-update",
+  "Kotlin 2.5 digest": "kotlin/version-updates/kotlin-2-5-update",
+  "lock-free MessageQueue": "android/concurrency/threads-and-looper",
+  "LWW registers versus richer CRDTs": "distributed-systems/lww-vs-crdt",
+  "LWW/CRDT decision guide": "distributed-systems/lww-vs-crdt",
+  "matching crash policy": "release-engineering/crash-rate-gating # 4. The Auto-Halt Workflow",
+  "Media3": "android/media/media3-player-architecture",
+  "Media3 & ExoPlayer": "android/media/media3-player-architecture",
+  "modularization": "android/architecture/modularization-strategies",
+  "Multi-Module Project Structure": "android/build-tooling/multi-module",
+  "Navigation 3": "android/compose/compose-navigation",
+  "network security configuration guidance": "security/certificate-pinning",
+  "NetworkCallback & Metered Networks": "android/networking-and-security/networkcallback-metered-vpn-captive-portal",
+  "NetworkCallback, Metered Networks, VPNs & Captive Portals": "android/networking-and-security/networkcallback-metered-vpn-captive-portal",
+  "offline-sync in worked design problems": "mobile-system-design/offline-sync",
+  "Performance as a non-functional requirement": "mobile-system-design/performance",
+  "player-as-platform architecture": "android/media/media3-player-architecture",
+  "predictive back behavior": "android/architecture/navigation",
+  "Privacy Sandbox: Rise, Retirement & What Replaces It": "security/privacy-sandbox",
+  "Privacy, GDPR & Data Residency": "security/privacy-gdpr-data-residency",
+  "release calendar": "release-engineering/android-platform-compatibility # 2027 Release Calendar",
+  "Room Database": "android/data-and-di/room",
+  "Room migration boundary": "android/data-and-di/room # Overview",
+  "Room version and migration guidance": "android/data-and-di/room # Overview",
+  "Room version guidance": "android/data-and-di/room # Overview",
+  "Running a Design Review (RFCs)": "leadership/running-a-design-review",
+  "sameOriginAs": "android/networking-and-security/retrofit-and-okhttp # Internal Mechanics",
+  "Secure Storage": "security/secure-storage-on-android",
+  "Security & Keystore": "android/networking-and-security/security-and-keystore",
+  "Security & Privacy": "mobile-system-design/security-and-privacy",
+  "Service-level objectives": "observability/slos",
+  "session-bound design in Retrofit and OkHttp": "android/networking-and-security/retrofit-and-okhttp # Production Example",
+  "session-bound implementation in Retrofit and OkHttp": "android/networking-and-security/retrofit-and-okhttp # Production Example",
+  "Session-safe local cleanup": "security/auth-on-mobile # 5. Logout",
+  "shared continuity contract": "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets # Shared continuity contract",
+  "SLI": "observability/slis",
+  "SLO": "observability/slos",
+  "Solid Principles (Single Responsibility)": "principles/single-responsibility",
+  "SSE": "backend-for-mobile/sse-vs-websockets",
+  "SSE versus WebSockets": "backend-for-mobile/sse-vs-websockets",
+  "SSE vs WebSockets decision": "backend-for-mobile/sse-vs-websockets",
+  "stability discipline": "android/compose/stability",
+  "state machine": "engineering-fundamentals/state-machines",
+  "Structured Concurrency on Android": "android/architecture/structured-concurrency",
+  "Swift export": "android/kotlin-multiplatform/tooling/swift-interop",
+  "Swift Interop & SKIE": "android/kotlin-multiplatform/tooling/swift-interop",
+  "Telemetry purpose and governance matrix": "observability/telemetry-taxonomy",
+  "Test Lab migration guidance": "release-engineering/ci-cd-for-mobile # 7. UI Tests on Firebase Test Lab",
+  "the extension of existing SMS OTP protections to WebOTP": "android/os-internals/broadcast-receivers",
+  "View Interop & Compose Migration": "android/compose/view-interop-and-migration",
+  "ViewModels": "android/architecture/viewmodel",
+  "Writing Technical Documents (RFCs)": "career/writing-rfcs",
+  "YouTube / Video Streaming design": "mobile-system-design/youtube-video-streaming",
+  "Zygote": "android/os-internals/the-zygote"
+ },
+ "pages": {
+  "": {
+   "Engineering Playbook": "",
+   "Design system": "design-system",
+   "Start with the fundamentals →": "engineering-fundamentals",
+   "Follow the Android path →": "android",
+   "Follow the Kotlin path →": "kotlin"
+  },
+  "android": {
+   "Dependency Injection": ["android/data-and-di/dependency-injection", "android/kotlin-multiplatform/ecosystem/dependency-injection"]
+  },
+  "android/compose/form-factors-matrix": {
+   "device strategy": "android/testing/testing-strategy"
+  },
+  "android/compose/view-interop-and-migration": {
+   "design system": "platform-engineering/design-systems-architecture"
+  },
+  "android/data-and-di/datastore": {
+   "Dependency Injection": "android/data-and-di/dependency-injection"
+  },
+  "android/kotlin-multiplatform/foundations/architecture-and-module-boundaries": {
+   "dependency-injection.md": "android/kotlin-multiplatform/ecosystem/dependency-injection"
+  },
+  "android/networking-and-security/graphql": {
+   "../../backend-for-mobile/api-design-for-mobile.md": "backend-for-mobile/api-design-for-mobile # Canonical response and evolution contract"
+  },
+  "android/networking-and-security/retrofit-and-okhttp": {
+   "dependency-injection.md": "android/data-and-di/dependency-injection"
+  },
+  "android/performance/jank": {
+   "migration guidance": "release-engineering/ci-cd-for-mobile # 7. UI Tests on Firebase Test Lab"
+  },
+  "android/performance/memory-management-and-leaks": {
+   "Dependency injection": "android/data-and-di/dependency-injection"
+  },
+  "android/testing/testing-strategy": {
+   "unit-testing.md": ["android/testing/unit-testing", "android/testing/unit-testing # The Test Pyramid (Android Edition)", "android/testing/unit-testing # The Test Pyramid (Android Edition)", "android/testing/unit-testing"],
+   "ui-testing.md": ["android/testing/ui-testing", "android/testing/ui-testing # UI Test Governance At Scale", "android/testing/ui-testing"]
+  },
+  "android/testing/ui-testing": {
+   "migration guidance": "release-engineering/ci-cd-for-mobile # 7. UI Tests on Firebase Test Lab"
+  },
+  "backend-for-mobile/graphql-vs-rest": {
+   "api-design-for-mobile.md": ["backend-for-mobile/api-design-for-mobile # Canonical response and evolution contract", "backend-for-mobile/api-design-for-mobile"],
+   "API Design for Mobile": "backend-for-mobile/api-design-for-mobile # Canonical response and evolution contract"
+  },
+  "design-system": {
+   "Android learning path": "android"
+  },
+  "distributed-systems": {
+   "Distributed Tracing": "distributed-systems/distributed-tracing"
+  },
+  "kotlin/language-core/extensions": {
+   "Kotlin 2.4 update": "kotlin/version-updates/kotlin-2-4-update # Context parameters are Stable"
+  },
+  "kotlin/language-core/value-classes": {
+   "release digest": "kotlin/version-updates/kotlin-2-5-update"
+  },
+  "mobile-system-design/authentication": {
+   "session-store example": "android/networking-and-security/retrofit-and-okhttp # Production Example",
+   "Retrofit and OkHttp": "android/networking-and-security/retrofit-and-okhttp # Internal Mechanics"
+  },
+  "observability": {
+   "Distributed Tracing": "observability/distributed-tracing",
+   "Logging": "observability/logging"
+  },
+  "observability/dashboards": {
+   "Logs": "observability/logging"
+  },
+  "observability/tracing": {
+   "Distributed Tracing": "observability/distributed-tracing"
+  },
+  "patterns/command": {
+   "Retry": "patterns/retry # 2. Durable Retries: The Command Layer (WorkManager)"
+  },
+  "patterns/decorator": {
+   "Retrofit and OkHttp": "android/networking-and-security/retrofit-and-okhttp # Production Example"
+  },
+  "patterns/retry": {
+   "Command": "patterns/command # Issuing the Command"
+  },
+  "platform-engineering/ai-assisted-engineering": {
+   "design review": "leadership/running-a-design-review"
+  },
+  "platform-engineering/architecture-economics": {
+   "RFC": "career/writing-rfcs"
+  },
+  "platform-engineering/custom-lint-and-static-analysis": {
+   "design-system": "platform-engineering/design-systems-architecture"
+  },
+  "platform-engineering/internal-developer-platforms": {
+   "migration guidance": "release-engineering/ci-cd-for-mobile # 7. UI Tests on Firebase Test Lab"
+  },
+  "release-engineering/android-platform-compatibility": {
+   "verification inventory": "release-engineering/android-developer-verification"
+  },
+  "security": {
+   "Reference Architecture": "reference-architectures"
+  }
+ },
+ "review": [
+  {"page": "*", "place": "brand", "label": "▤learn how it worksengineering playbook", "goes_to": "* # #problem", "why": "The name and logo in the top bar lead to the start of the same page. Readers usually expect the home page."},
+  {"page": "backend-for-mobile/sse-vs-websockets", "label": "canonical lifecycle and FCM model", "goes_to": "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets # 2. The Battery Cost of WebSockets", "why": "The section name speaks about battery cost, not about a lifecycle or FCM model."},
+  {"page": "kotlin/language-core/value-classes", "label": "binary-compatibility rules", "goes_to": "android/kotlin-multiplatform/binary-compatibility-api-evolution", "why": "The sentence is about value classes, which the target chapter never mentions."},
+  {"page": "career/writing-rfcs", "label": "SLO definitions", "goes_to": "observability/slos # Mobile Implementation (Android)", "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite."},
+  {"page": "release-engineering/crash-rate-gating", "label": "SLO definitions", "goes_to": "observability/slos # Mobile Implementation (Android)", "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite."},
+  {"page": "release-engineering/release-strategy", "label": "SLO definitions", "goes_to": "observability/slos # Mobile Implementation (Android)", "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite."},
+  {"page": "mobile-system-design/push-notifications", "label": "Chat Messaging", "goes_to": "mobile-system-design/chat-messaging # 6. Local Storage (Room as Single Source of Truth)", "why": "The label names the whole lesson, but the link opens its section on local storage."},
+  {"page": "backend-for-mobile", "label": "Transport Protocols (REST / gRPC / GraphQL)", "goes_to": "backend-for-mobile/transport-protocols", "why": "The label promises GraphQL, which the target chapter never mentions. GraphQL has its own chapter."},
+  {"page": "platform-engineering/architecture-economics", "label": "service-level objectives and error budgets", "goes_to": "observability/slos", "why": "The label names two topics. Error budgets have their own chapter, observability/error-budgets."}
+ ]
+}

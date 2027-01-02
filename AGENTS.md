@@ -21,11 +21,12 @@ Use a Python with `website/requirements.txt` installed (the owner's venv: `../an
 | In Chrome: nothing outside its box, no sideways scroll, labels fit (after `build`) | `python3 website/tools/dev.py frames` |
 | In Chrome: phone frames, readable labels and labelled local scrolls | `python3 website/tools/dev.py frames-phone` |
 | In Chrome: every internal link, real clicks, tab-bar alignment, icons and formulas (after `build`; about a minute, no network) | `python3 website/tools/dev.py navigation` |
+| In Chrome: links lead where the reviewed mapping says, such as ANR to the ANR chapter (after `build`; about a minute, no network) | `python3 website/tools/dev.py destinations` |
 | Request every external link (network, about 3 minutes; not part of the gate) | `python3 website/tools/dev.py links` |
 | In Chrome: audit startup and deliberately broken asset/inspector cases (after `build`) | `python3 website/tools/dev.py readiness` |
 | Everything CI runs (tests, docs check, script syntax) | `python3 website/tools/dev.py ci` |
 | Fresh browser evidence (six audits) | `python3 website/tools/dev.py audit <review-folder>` |
-| Check navigation, refresh the gate and run the real build | `python3 website/tools/dev.py gate <review-folder>` |
+| Check navigation and destinations, refresh the gate and run the real build | `python3 website/tools/dev.py gate <review-folder>` |
 | Preview locally | `python3 -m http.server 4177 --directory website/dist` after `build` |
 
 ## Publishing a change to shared reader files
@@ -35,14 +36,18 @@ Shared reader files are CSS, JS, templates, design tokens, `build.py` and diagra
 1. Run `dev.py build`, `dev.py figures`, `dev.py frames` and `dev.py ci`.
 2. Run `dev.py audit <topic>-<date>`. Fix anything that fails.
 3. Write `website/reviews/<topic>-<date>/REPORT.md`, a short summary of the scope, results and limits.
-4. Run `dev.py gate <topic>-<date>`. It runs the `navigation` check on the published layout first and saves `navigation.json` beside the report; the gate does not refresh if that fails.
+4. Run `dev.py gate <topic>-<date>`. It runs the `navigation` and `destinations` checks on the published layout first and saves `navigation.json` and `destinations.json` beside the report; the gate does not refresh if either fails.
 5. Commit and open a pull request for owner review. Do not merge or publish until the owner explicitly approves that PR. After approval and merge, confirm the GitHub Pages workflow succeeds.
 
 Content-only edits to blend files also change fingerprints, so they follow the same steps.
 
 ### Links, navigation and formulas
 
-- **Every build** runs `check_links.py` and `check_math.py`, so CI runs them too without any workflow change. The build fails on a link to a missing page, file or section, a page without a site icon, a link to the private source repository, a formula shown as raw text, or a formula that does not match its chapter.
+- **Every build** runs `check_links.py`, `check_destinations.py` and `check_math.py`, so CI runs them too without any workflow change. The build fails on a link to a missing page, file or section, a page without a site icon, a link to the private source repository, a formula shown as raw text, or a formula that does not match its chapter.
+- **Links must lead where their label says.** `website/content/link-destinations.json` holds the expected chapter or section, written from the chapter sources and never from the built links. `check_destinations.py` works out what to expect from a link's page, place and label only. The build fails when a link leads to another page or section, and when breadcrumbs, previous/next, phase cards, start buttons, footers, outlines, step bars or the Topics list do not match.
+  - **New, moved or renamed chapter:** change its line under `topics`. The build names what is missing.
+  - **New link text:** a file name, a chapter's exact title or its file name in words needs no entry. Add other text under `labels` if it means one thing everywhere, or under `pages` if it depends on the page. Read the sentence around the link first; do not copy the address the link already has.
+  - **Unclear text:** it is listed as "not yet reviewed" and does not fail the build. Add it under `review` with a reason when a person must decide. Run `python3 website/scripts/check_destinations.py --list` to see both lists, and report them with the release.
 - **Chapter source links** open this repository's public copy. The build checks each copy against the hash recorded in `source-snapshot.json`.
 - **External links** change without notice. Run `dev.py links` before a release, and report its date and counts. Only "confirmed missing" (404 or 410 twice) is a broken link. "Refuse automated requests" and "did not answer" mean not verified, so open those in a browser. Results stay in `website/.cache/external-links.json`.
 - **A bad link in an original chapter** is fixed in the source playbook, never here.
@@ -60,7 +65,8 @@ Content-only edits to blend files also change fingerprints, so they follow the s
   - the `<tree>_sha256` hashes in `source-snapshot.json`;
   - the tree list in `website/scripts/check_review_data.py`;
   - the `--tree` choices in `website/tools/prepare_browser_audit.py`;
-  - the pair-count split in `website/scripts/check_completion.py`.
+  - the pair-count split in `website/scripts/check_completion.py`;
+  - the topic, its phases and chapter titles in `website/content/link-destinations.json`.
 - **Topic files** are `website/content/blend/<tree>/*.blend` and `website/content/diagram-models/figures/<tree>.json`. Every original Mermaid diagram needs a FigureMap model there.
 - **While building**, use `dev.py build --pending` until all of your figures exist. Never publish with pending figures.
 - **Publishing happens one topic at a time:**
