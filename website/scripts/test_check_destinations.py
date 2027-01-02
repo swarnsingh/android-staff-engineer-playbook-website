@@ -126,6 +126,15 @@ class DestinationsTest(unittest.TestCase):
         self.assertEqual(allowed, {'ANR': True, 'ANRs': False, 'slow frames budget': False})
         self.assertEqual([c['label'] for c in plan if c.get('anySection')], ['ANR'])
 
+    def test_the_site_name_leads_to_the_home_page(self):
+        name = 'learn how it works<strong>engineering playbook</strong></a>'
+        self.assertEqual(self.problems('<a class="brand" href="/base/">' + name), [])
+        for wrong in ('#overview', '/base/android/'):
+            with self.subTest(wrong):
+                found = self.problems(f'<a class="brand" href="{wrong}">' + name)
+                self.assertEqual(len(found), 1)
+                self.assertIn('brand link', found[0])
+
     def test_a_page_entry_settles_an_ambiguous_label_in_reading_order(self):
         mapping = {**MAPPING, 'pages': {'android/performance/jank': {'Logging': ['android/compose/logging', 'observability/logging']}}}
         first, second = link('android/compose/logging', 'Logging'), link('observability/logging', 'Logging')

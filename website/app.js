@@ -362,7 +362,7 @@ tabs.forEach((tab,index)=>{
 });
 $$('[data-open-tab]').forEach(button=>button.addEventListener('click',()=>setView(button.dataset.openTab,{focus:true})));
 $$('[data-go]').forEach(button=>button.addEventListener('click',()=>setView('content',{anchor:button.dataset.go,focus:true})));
-$$('.page-outline a,.mobile-outline a,.brand').forEach(link=>link.addEventListener('click',e=>{
+$$('.page-outline a,.mobile-outline a').forEach(link=>link.addEventListener('click',e=>{
   if(!link.hash)return;
   e.preventDefault(); if($('.mobile-outline'))$('.mobile-outline').open=false;
   setView('content',{anchor:link.hash.slice(1)});

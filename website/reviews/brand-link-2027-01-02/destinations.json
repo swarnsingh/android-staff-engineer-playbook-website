@@ -1,0 +1,103 @@
+{
+  "done": true,
+  "ok": true,
+  "base": "/android-staff-engineer-playbook-website/",
+  "links": 12832,
+  "matched": 12824,
+  "flaggedLinks": 8,
+  "clicks": 4058,
+  "places": {
+    "brand": 299,
+    "breadcrumb": 299,
+    "text": 1856,
+    "previous or next": 550,
+    "footer": 299,
+    "start button": 32,
+    "phase card": 59,
+    "step bar": 348,
+    "topic list start": 17,
+    "topic list": 299
+  },
+  "landings": 674,
+  "destinationsOpened": 301,
+  "review": [
+    {
+      "page": "backend-for-mobile/sse-vs-websockets",
+      "label": "canonical lifecycle and FCM model",
+      "goes_to": "backend-for-mobile/push-vs-poll-vs-sse-vs-websockets # 2. The Battery Cost of WebSockets",
+      "why": "The section name speaks about battery cost, not about a lifecycle or FCM model.",
+      "pages": 1
+    },
+    {
+      "page": "kotlin/language-core/value-classes",
+      "label": "binary-compatibility rules",
+      "goes_to": "android/kotlin-multiplatform/binary-compatibility-api-evolution",
+      "why": "The sentence is about value classes, which the target chapter never mentions.",
+      "pages": 1
+    },
+    {
+      "page": "career/writing-rfcs",
+      "label": "SLO definitions",
+      "goes_to": "observability/slos # Mobile Implementation (Android)",
+      "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite.",
+      "pages": 1
+    },
+    {
+      "page": "release-engineering/crash-rate-gating",
+      "label": "SLO definitions",
+      "goes_to": "observability/slos # Mobile Implementation (Android)",
+      "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite.",
+      "pages": 1
+    },
+    {
+      "page": "release-engineering/release-strategy",
+      "label": "SLO definitions",
+      "goes_to": "observability/slos # Mobile Implementation (Android)",
+      "why": "The label promises definitions, but the section is called \"Mobile Implementation (Android)\". It does hold the thresholds these pages cite.",
+      "pages": 1
+    },
+    {
+      "page": "mobile-system-design/push-notifications",
+      "label": "Chat Messaging",
+      "goes_to": "mobile-system-design/chat-messaging # 6. Local Storage (Room as Single Source of Truth)",
+      "why": "The label names the whole lesson, but the link opens its section on local storage.",
+      "pages": 1
+    },
+    {
+      "page": "backend-for-mobile",
+      "label": "Transport Protocols (REST / gRPC / GraphQL)",
+      "goes_to": "backend-for-mobile/transport-protocols",
+      "why": "The label promises GraphQL, which the target chapter never mentions. GraphQL has its own chapter.",
+      "pages": 1
+    },
+    {
+      "page": "platform-engineering/architecture-economics",
+      "label": "service-level objectives and error budgets",
+      "goes_to": "observability/slos",
+      "why": "The label names two topics. Error budgets have their own chapter, observability/error-budgets.",
+      "pages": 1
+    }
+  ],
+  "unreviewed": [],
+  "proofs": [
+    {
+      "how": "the address in the page is wrong",
+      "links": 13,
+      "caughtByAddress": 13,
+      "caughtByLanding": 13
+    },
+    {
+      "how": "the address is right but a script sends the click elsewhere",
+      "links": 13,
+      "caughtByAddress": 13,
+      "caughtByLanding": 13
+    },
+    {
+      "how": "the address is right but another chapter is served there",
+      "links": 13,
+      "caughtByAddress": "not possible",
+      "caughtByLanding": 13
+    }
+  ],
+  "problems": []
+}

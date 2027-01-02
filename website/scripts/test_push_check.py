@@ -190,6 +190,8 @@ class PushTest(unittest.TestCase):
         self.assertFalse(self.hook.exists())
 
     def test_an_interrupted_check_leaves_nothing_behind(self):
+        # A shell starts background commands with SIGINT ignored, and the check would inherit that from the tests.
+        self.addCleanup(signal.signal, signal.SIGINT, signal.signal(signal.SIGINT, signal.default_int_handler))
         self.commit('slow', {'late.py': LATE})
         check = subprocess.Popen([sys.executable, str(TOOL), 'verify', 'HEAD'], cwd=self.repo, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         end = time.time() + 20
