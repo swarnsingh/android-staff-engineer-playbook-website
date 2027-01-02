@@ -193,7 +193,7 @@ const controls = [
   ['the address is right but another chapter is served there', base => (html, at) => at === `${base}${ANR}/` ? wrongPage : html, false],
 ];
 const landings = plan.clicks.filter(c => c.land || process.env.DESTINATION_LANDINGS === 'all');
-const proofs = await Promise.all(controls.map(async ([how, change, visible]) => {
+const proving = Promise.all(controls.map(async ([how, change, visible]) => {
   const site = await serve(distDir, change(plan.base));
   const { wrong, landedWrong } = await run(site, anr, anr, 1);
   site.close();
@@ -202,11 +202,16 @@ const proofs = await Promise.all(controls.map(async ([how, change, visible]) => 
   return { how, links: anr.length, caughtByAddress: visible ? caught(wrong) : 'not possible', caughtByLanding: caught(landedWrong) };
 }));
 // The other way round: a section that the mapping does not mention is only listed as unreviewed, so it must be accepted
-// on the right chapter, unless a script added it to a link that has none.
-const sections = await serve(distDir, html => html.replace(href(plan.base, ANR), m => m + '#overview'));
-const listed = await run(sections, anr.map(c => ({ ...c, anySection: true })), anr.map(c => ({ ...c, anySection: true })), 1);
-const added = await run(sections, anr, [], 1);
-sections.close();
+// on the right chapter, unless a script added it to a link that has none. Both the links and the expectations are set
+// here, so the proof does not depend on the sections that ANR links have in the built site.
+async function withUnmappedSection(anySection) {
+  const items = anr.map(c => ({ ...c, section: null, anchors: [], anySection }));
+  const site = await serve(distDir, html => html.replace(new RegExp(`href="${plan.base}${ANR}/(?:#[^"]*)?"`, 'g'), `href="${plan.base}${ANR}/#overview"`));
+  const { wrong, landedWrong } = await run(site, items, anySection ? items : [], 1);
+  site.close();
+  return wrong.length + landedWrong.length;
+}
+const [proofs, refused, caughtAdded] = await Promise.all([proving, withUnmappedSection(true), withUnmappedSection(false)]);
 
 const site = await serve(distDir);
 const { wrong, landedWrong, clicks, landed } = await run(site, plan.clicks, landings, WORKERS);
@@ -216,8 +221,8 @@ const describe = f => `${f.page || 'home page'}: ${f.place} link "${f.label}"${f
 const problems = [...new Set([...wrong, ...landedWrong].map(describe))].sort();
 if (!anr.length) problems.push('the plan has no ANR link, so the check cannot prove that it can fail');
 for (const p of proofs) for (const [step, n] of [['the address step', p.caughtByAddress], ['the landing step', p.caughtByLanding]]) if (n !== p.links && n !== 'not possible') problems.push(`this check is not reliable: when ${p.how}, ${step} caught ${n} of ${p.links} ANR links`);
-if (listed.wrong.length || listed.landedWrong.length) problems.push(`this check is too strict: it refused ${listed.wrong.length + listed.landedWrong.length} ANR links to an unreviewed section of the right chapter`);
-if (added.wrong.length !== anr.length) problems.push(`this check is not reliable: when a section was added to ANR links that have none, it caught ${added.wrong.length} of ${anr.length}`);
+if (refused) problems.push(`this check is too strict: it refused ${refused} ANR links to an unreviewed section of the right chapter`);
+if (caughtAdded !== anr.length) problems.push(`this check is not reliable: when a section was added to ANR links that have none, it caught ${caughtAdded} of ${anr.length}`);
 if (clicks !== plan.clicks.length || landed !== landings.length) problems.push(`check incomplete: ${clicks} of ${plan.clicks.length} links clicked, ${landed} of ${landings.length} landings`);
 const places = {}; for (const c of plan.clicks) places[c.place] = (places[c.place] || 0) + 1;
 const result = { done: true, ok: !problems.length, base: plan.base, links: plan.counts.links, matched: plan.counts.matched, flaggedLinks: plan.counts.review || 0, clicks, places, landings: landed, destinationsOpened: new Set(landings.map(c => c.to)).size, review: plan.review, unreviewed: plan.unreviewed, proofs, problems };

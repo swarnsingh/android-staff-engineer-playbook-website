@@ -345,7 +345,7 @@
     "website/templates/reader.html": "7d7e708669a7fe39b528ff9ee99e101c2c27e2223f7617626139a8b8c4df1b1d",
     "website/tests/FundamentalsRegression.kt": "5aeb6e29a941d2ac371368a511b827454ad02ba2ae48e5815bbaaeb2cee22bd0",
     "website/tools/browser_audit_runner.js": "73b73f9108867545928ffc4f0378380eb036a270211d94b4f3e27ab5774b019f",
-    "website/tools/check_destinations.mjs": "1bd606b79b59193d9df24e08d2be52c2448c05687e2402686470ceb574db82aa",
+    "website/tools/check_destinations.mjs": "d15bfaf926516328eaeaf009fa443174c7e12d33c6e6a9a2131664c355b1e09c",
     "website/tools/check_navigation.mjs": "55eaa0a70e264e9bce8fcc75808d57fed89f97973221ad118212dafa558b2fca",
     "website/tools/prepare_browser_audit.py": "1a84046d14f50db90b4e1ffed5b758f0f363f58e498653ae94f2842c5961f202",
     "website/tools/qa_fixture_runner.js": "27ebd5112ccd151a2c57e447a338fd16a0a46bd050449a546c0fe92673b4c4ac",
