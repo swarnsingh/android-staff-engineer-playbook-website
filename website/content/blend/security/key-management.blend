@@ -7,6 +7,11 @@
 
 A public client identifier, a restricted API key, a device-generated private key and a server secret have different contracts. An APK cannot keep an embedded shared secret from the person controlling that installation. Use the provider’s intended public-client restrictions, or retain the service secret on a trusted server. [Android hardcoded-secret risks](https://developer.android.com/privacy-and-security/risks/hardcoded-cryptographic-secrets).
 
+<!-- @after 5. Biometric-Bound Keys :: guide -->
+### Plan how the user will recover
+
+Try the recovery flow after a biometric enrollment change. With the default policy for a biometric-only key that requires authentication on every use, the old key can become unusable while its encrypted data remains. Decide whether the app should restore from a trusted source or ask the user to set up the protected data again. [Android Keystore key configuration](https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#setInvalidatedByBiometricEnrollment(boolean)).
+
 <!-- @before 6. The Backend Proxy Pattern (For Third-Party API Keys) :: staff -->
 ### The proxy must authorize the requested operation
 

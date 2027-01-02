@@ -12,6 +12,8 @@ Adding an optional field can be compatible while changing an existing default or
 
 Record supported operations and response meanings with the server change. Exercise negative capabilities and rollback paths before rollout. A generated client validates a chosen contract at build time; it cannot rewrite already shipped binaries.
 
+Decide what happens when an unknown GraphQL hash arrives. An APQ cache miss can lead to client registration. If only released operations should run, enforce the trusted list and reject unknown operations. Give approved operations their own variable and cost limits. [Apollo operation safelisting](https://www.apollographql.com/docs/graphos/platform/security/persisted-queries).
+
 <!-- @before Answer Key :: guide -->
 ### Interpret the startup-policy example as a product choice
 

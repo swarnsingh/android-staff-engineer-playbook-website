@@ -301,7 +301,7 @@
     "diagram": "2d747c20f0b1588d",
     "number": 1,
     "title": "The store device owns local work while services verify business outcomes",
-    "caption": "The device shows orders from local storage, manages peripherals and reconciles card payments with the backend. Card entry stays with the PIN-pad integration.",
+    "caption": "The device shows orders from local storage and manages peripherals. The payment backend recovers the order attempt and verifies its outcome. Card entry stays with the PIN-pad integration.",
     "sources": [
       "https://docs.stripe.com/terminal/features/operate-offline/overview?reader-type=bluetooth"
     ],
@@ -433,12 +433,12 @@
       {
         "from": "payment",
         "to": "pin",
-        "label": "start collection"
+        "label": "collect against payable reference"
       },
       {
         "from": "payment",
         "to": "pay_api",
-        "label": "verify status"
+        "label": "recover attempt and verify status"
       },
       {
         "from": "vm",
@@ -1691,28 +1691,35 @@
   },
   {
     "path": "reference-architectures/merchant-app",
-    "diagram": "a54bae6d46bf95e6",
+    "diagram": "b38681a8721d1c70",
     "number": 3,
     "title": "A pending card payment has a different receipt from an approval",
-    "caption": "Only verified approval leads to a success receipt. Pending authorization or forwarding is labelled pending, including merchant risk where applicable. A verified decline leads to recovery.",
+    "caption": "The app saves the order operation before asking the backend to recover or create the attempt. An existing approval opens its receipt. Only a payable provider reference allows reader collection.",
     "sources": [
-      "https://docs.stripe.com/terminal/features/operate-offline/overview?reader-type=bluetooth"
+      "https://docs.stripe.com/terminal/features/operate-offline/overview?reader-type=bluetooth",
+      "https://docs.stripe.com/terminal/payments/collect-card-payment?terminal-sdk-platform=android"
     ],
     "kind": "map",
-    "reading": "Trace the saved operation to the verified status. Follow one outcome branch.",
+    "reading": "Follow the saved order operation to the backend, then trace the branch for its result.",
     "layout": "layers",
     "nodes": [
       {
         "id": "operation",
         "title": "Saved operation",
         "role": "storage",
-        "detail": "Stable key and payment ID"
+        "detail": "Order and stable attempt ID"
+      },
+      {
+        "id": "recover",
+        "title": "Payment backend",
+        "role": "runtime",
+        "detail": "Recover or create one unresolved attempt per order"
       },
       {
         "id": "collect",
         "title": "PIN-pad flow",
         "role": "runtime",
-        "detail": "Provider owns card entry"
+        "detail": "Card entry for a payable reference"
       },
       {
         "id": "verified",
@@ -1745,8 +1752,23 @@
     "edges": [
       {
         "from": "operation",
+        "to": "recover",
+        "label": "find the order attempt"
+      },
+      {
+        "from": "recover",
         "to": "collect",
-        "label": "start payment"
+        "label": "payable provider reference"
+      },
+      {
+        "from": "recover",
+        "to": "approved",
+        "label": "existing verified approval"
+      },
+      {
+        "from": "recover",
+        "to": "pending",
+        "label": "pending recovery"
       },
       {
         "from": "collect",
@@ -1772,9 +1794,10 @@
     "groups": [
       {
         "id": "payment-flow",
-        "label": "Payment outcome flow",
+        "label": "Online payment recovery and collection",
         "nodes": [
           "operation",
+          "recover",
           "collect",
           "verified",
           "approved",

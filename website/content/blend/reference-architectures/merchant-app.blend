@@ -5,4 +5,4 @@
 <!-- @before Failure Modes :: staff -->
 ### Make pending authorization visible at the counter
 
-Keep the operation until the provider status can be verified. An approved receipt follows verified approval. Pending authorization or forwarding needs a pending label. If the merchant accepts offline risk under the provider’s contract, state that risk on the receipt and reconcile after reconnect. [Stripe Terminal offline operation](https://docs.stripe.com/terminal/features/operate-offline/overview?reader-type=bluetooth).
+On reconnect, look up the same order attempt using the saved operation ID and correlated provider reference. Keep it pending if the provider outcome is unclear. If the backend already has verified approval, reopen that receipt and skip the reader. Pending authorization or forwarding needs a pending label. If the merchant accepts offline risk under the provider’s contract, state that risk on the receipt and reconcile after reconnect. [Stripe Terminal offline operation](https://docs.stripe.com/terminal/features/operate-offline/overview?reader-type=bluetooth).
