@@ -150,14 +150,19 @@ sequenceDiagram
 
     UI->>VM: chargeCart($45.20)
     VM->>Repo: chargeAmount(4520, currency=USD)
-    Repo->>PinPad: connect + startTransaction(4520)
-    PinPad->>PinPad: user inserts/taps card
-    PinPad->>PinPad: PIN entry on PED (app blind)
-    PinPad-->>Repo: provider payment identifier/status
-    Repo->>API: reconcile provider payment (stable operation ID)
-    Note over PinPad,API: Certified SDK/processor owns authorization flow
-    API-->>Repo: APPROVED | PENDING | REJECTED/DECLINED
-    Repo->>Room: persist verified status and audit entry
+    Repo->>Room: persist or reuse the order operation ID before handoff
+    Repo->>API: create or recover the provider payment for this operation
+    API-->>Repo: payable reference, existing approval, or pending recovery
+    opt Payable state with known provider reference
+        Repo->>PinPad: collect payment for that reference
+        PinPad->>PinPad: user inserts/taps card
+        PinPad->>PinPad: PIN entry on PED (app blind)
+        PinPad-->>Repo: provider payment identifier/status
+        Repo->>API: reconcile provider payment (stable operation ID)
+        Note over PinPad,API: Certified SDK/processor owns authorization flow
+        API-->>Repo: APPROVED | PENDING | REJECTED/DECLINED
+    end
+    Repo->>Room: persist correlated status or pending recovery
     alt Verified approval
         Repo->>UI: print approved receipt + show success
     else Pending authorization or forwarding
@@ -169,7 +174,7 @@ sequenceDiagram
     end
 ```
 
-The PIN-Pad SDK abstracts the EMV kernel. The app persists an operation identity, follows the provider's collection/authorization flow and reconciles unknown outcomes. The backend verifies payment status; collection, authorization, capture and settlement are distinct states.
+The PIN-Pad SDK abstracts the EMV kernel. In the online flow, the backend enforces one unresolved attempt per order across cashiers. Reopening checkout recovers that attempt and reuses its operation ID. If the order is already paid, the backend returns the existing approval and the app opens the receipt. The app starts reader collection only after the backend returns a payable state with a correlated provider reference. For example, [Stripe Terminal on Android](https://docs.stripe.com/terminal/payments/collect-card-payment?terminal-sdk-platform=android) collects against a PaymentIntent. Offline collection follows the provider's SDK-specific flow. Record its durable per-attempt reference where available, and keep the operation pending if an interrupted handoff cannot be correlated. The backend verifies payment status; collection, authorization, capture and settlement are distinct states.
 
 ---
 
@@ -219,7 +224,7 @@ Store-and-forward card transactions are the highest-stakes offline path. The PIN
 
 **Bluetooth printer disconnects mid-shift.** Cashier needs to know now, not silently. *Mitigation:* persistent status bar shows printer state; reconnect attempts logged; failed print job queued with loud "PRINTER OFFLINE — TICKETS HELD" alert.
 
-**Payment goes through on PIN-Pad but app never receives the response.** *Mitigation:* PIN-Pad SDK exposes "last transaction status" query; app polls on reconnect; idempotency keys prevent double-charges.
+**The PIN pad may have accepted payment while the app missed the response.** *Mitigation:* Reconcile the exact operation and provider reference on reconnect. A reader-wide latest status or a matching amount cannot identify this attempt. Keep an uncorrelated result pending for provider-assisted reconciliation before starting a second payment for that order.
 
 **Two cashiers update the same order simultaneously.** Both mark it "completed" on different tablets. *Mitigation:* server is source of truth; second update returns `409 Conflict` with current state; client shows "already completed" silently.
 

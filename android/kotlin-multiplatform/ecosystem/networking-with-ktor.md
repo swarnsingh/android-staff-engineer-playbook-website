@@ -41,6 +41,7 @@ import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.plugins.logging.*
 import io.ktor.client.request.*
 import io.ktor.http.*
+import io.ktor.http.content.OutgoingContent
 import io.ktor.serialization.kotlinx.json.*
 import kotlinx.serialization.json.Json
 
@@ -85,9 +86,11 @@ fun createHttpClient(
         // 4. Bounded retries for explicitly replay-safe requests
         install(HttpRequestRetry) {
             maxRetries = 3
+            retryOnExceptionIf { _, _ -> false }
             retryIf { request, response ->
                 request.method in setOf(HttpMethod.Get, HttpMethod.Head) &&
-                    response.status.value in 500..599
+                    request.content is OutgoingContent.NoContent &&
+                    response.status.value in setOf(502, 503, 504)
             }
             exponentialDelay()
         }
@@ -312,6 +315,10 @@ In Retrofit, error handling is implicit — a non-2xx response throws `HttpExcep
 
 ```kotlin
 // shared/src/commonMain/kotlin/com/example/network/NetworkResult.kt
+import io.ktor.client.plugins.ClientRequestException
+import io.ktor.client.plugins.ServerResponseException
+import io.ktor.client.statement.bodyAsText
+import io.ktor.serialization.ContentConvertException
 import kotlinx.io.IOException
 
 sealed interface NetworkResult<out T> {
@@ -349,9 +356,8 @@ suspend inline fun <reified T> safeApiCall(
     } catch (e: IOException) {
         // Network connectivity errors
         NetworkResult.NetworkError(e)
-    } catch (e: SerializationException) {
-        // JSON parsing errors
-        NetworkResult.Error(code = -1, message = "Failed to parse response: ${e.message}")
+    } catch (e: ContentConvertException) {
+        NetworkResult.Error(code = -1, message = "Failed to decode response")
     }
 }
 
@@ -465,9 +471,9 @@ Default to Darwin when the Apple client should follow `NSURLSession` behavior, b
 ## Answer Key
 
 1. **Engine architecture:** `HttpClient` and its plugins express portable request policy, serialization, validation, and API behavior; `HttpClientEngine` performs transport work for a supported target. The inversion lets common code use OkHttp on Android and Darwin on iOS without platform APIs leaking into it, while tests inject `MockEngine` and exercise the same client configuration without a network.
-2. **Interceptor migration:** Use `defaultRequest` or an `onRequest` hook in a custom client plugin to call an injected request-ID provider and append `X-Request-ID`. Record a monotonic start mark in request attributes and report elapsed time from an `onResponse` hook, with authorization headers sanitized. Install `HttpRequestRetry`, restrict `retryIf` to `503 Service Unavailable`, set a bounded retry count, and use `exponentialDelay()` (which includes jitter and can respect `Retry-After` in current Ktor). Retry only replayable/idempotent operations unless the API supplies an idempotency key; test the policy with `MockEngine`.
+2. **Interceptor migration:** Use `defaultRequest` or an `onRequest` hook in a custom client plugin to call an injected request-ID provider and append `X-Request-ID`. Record a monotonic start mark in request attributes and report elapsed time from an `onResponse` hook, with authorization headers sanitized. Install `HttpRequestRetry`, configure both the response and exception predicates, set a bounded retry count, and use `exponentialDelay()` (which includes jitter and can respect `Retry-After` in current Ktor). Retry only replayable/idempotent operations unless the API supplies an idempotency key; test the policy with `MockEngine`.
 3. **Engine evidence:** No. Darwin's use of `NSURLSession` and OkHttp's Android implementation describe the transport boundary, not the energy result of a workload. Measure the same request mix, payloads, connection reuse, radio conditions, retries, app lifecycle, and server behavior on representative devices. Use Android profiling tools and Apple Instruments, explicitly testing Low Power Mode and constrained networks; reduce unnecessary call frequency before attributing a difference to the engine.
-4. **Error handling:** With `expectSuccess = true`, Ktor throws `RedirectResponseException` for 3xx, `ClientRequestException` for 4xx, and `ServerResponseException` for 5xx before normal success handling. With it `false` (the default), status alone does not throw: the caller receives `HttpResponse` and must branch on `status`. Body decoding, I/O, and custom validators can still throw in either mode.
+4. **Error handling:** With `expectSuccess = true`, Ktor throws `RedirectResponseException` for 3xx, `ClientRequestException` for 4xx, and `ServerResponseException` for 5xx before normal success handling. With it `false` (the default), status alone does not throw: the caller receives `HttpResponse` and must branch on `status`. Body decoding, I/O, and custom validators can still throw in either mode. For Ktor 3.6.1 with kotlinx JSON, decoding failures are reported as ContentConvertException (specifically JsonConvertException for conversion of malformed JSON). Coroutine cancellation propagates because the wrapper does not catch it.
 5. **MockEngine:** The test belongs to `commonTest`, but it runs on iOS only when the iOS test compilation includes `ktor-client-mock` and the `iosSimulatorArm64Test` task actually selects that source set. `MockEngine` removes socket differences, not Kotlin/Native differences: unavailable main dispatchers, native-only initialization, file/locale assumptions, coroutine scheduling, and accidental JVM APIs can still fail. Keep engine-free policy in common code and run both fast host tests and target-native tests in CI.
 
 ## Further Reading

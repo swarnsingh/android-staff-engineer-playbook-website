@@ -326,7 +326,7 @@ The Google ID token is an authentication assertion. The backend validates signat
 - **Trusting `id_token` for authorization.** ID tokens are *authentication* artifacts; backends should reissue their own session tokens for *authorization*.
 - **Not handling clock skew.** `accessExpiresAtMs` derived from device clock can be off by minutes. Treat it as advisory; let the server's 401 be the trigger.
 - **No "force sign-out" path.** Compromised account = need to invalidate everywhere. Server should be able to revoke a refresh token; client should treat a confirmed `invalid_grant` as the end of that session, not every 400.
-- **Biometric without `setInvalidatedByBiometricEnrollment`.** A thief enrolls their finger and the old key still works. With invalidation on, the key dies and forces re-auth.
+- **Disabling biometric enrollment invalidation.** Android Keystore [invalidates biometric-only, per-use keys by default](https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder#setInvalidatedByBiometricEnrollment(boolean)) when a new biometric is enrolled or all existing biometrics are removed. Calling `setInvalidatedByBiometricEnrollment(false)` lets such a key survive an enrollment change, so a newly enrolled biometric can authorize its use. See [biometric-bound keys](key-management.md#5-biometric-bound-keys) for recovery considerations.
 
 ---
 

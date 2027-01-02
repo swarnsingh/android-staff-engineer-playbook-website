@@ -244,7 +244,7 @@ data class SyncStateEntity(
 )
 ```
 
-> **Probing Q:** "Why a separate outbox and not just `dirty=true` rows?" Because an outbox op is a snapshot — if the user edits the same note 3 times offline, you get 3 ops with 3 client IDs, kept in order. The push worker sends one op per note at a time and rebases the next op onto the version the previous ack returned, so the second op does not conflict with the first. The `dirty` flag is a UI-side hint; the outbox is the durable transmission queue.
+> **Probing Q:** "Why a separate outbox and not just `dirty=true` rows?" Because an outbox op is a snapshot — if the user edits the same note 3 times offline, you get 3 ops with 3 client IDs, kept in order. The push worker sends one op per note at a time and rebases the next op onto the version the previous ack returned if no newer version is already known. The `dirty` flag is a UI-side hint; the outbox is the durable transmission queue.
 
 ---
 
@@ -315,15 +315,21 @@ override suspend fun doWork(): Result {
         db.withTransaction {
             resp.applied.forEach { applied ->
                 outboxDao.delete(applied.clientId)
-                // The next queued op for this note builds on the version this ack created.
-                outboxDao.rebaseNext(applied.id, baseVersion = applied.newVersion)
+                val known = noteDao.get(applied.id)
+                if (known == null || applied.newVersion >= known.version) {
+                    // Rebase onto the version this acknowledgement created.
+                    outboxDao.rebaseNext(applied.id, baseVersion = applied.newVersion)
+                }
+                // A late ack settles only its own operation. Keep the newer local version and
+                // preserve the next operation's base so a real conflict can still be detected.
+                val version = maxOf(known?.version ?: applied.newVersion, applied.newVersion)
                 val stillQueued = outboxDao.countFor(applied.id) > 0
-                noteDao.updateVersion(applied.id, applied.newVersion, dirty = stillQueued)
+                noteDao.updateVersion(applied.id, version, dirty = stillQueued)
             }
             resp.conflicts.forEach { conflict ->
-                // Later queued edits are already in the local row the resolver keeps.
+                val pending = outboxDao.entriesFor(conflict.id)   // ordered, including deletes
+                resolver.archive(conflict, pending)               // same database transaction
                 outboxDao.deleteAllFor(conflict.id)
-                resolver.handle(conflict)        // see below
             }
         }
         // A response that settles nothing in the batch must not spin the loop.
@@ -337,7 +343,7 @@ Each op is written with the last server-known `baseVersion`, so two ops for one 
 
 Before taking a batch, the worker merges adjacent upserts to the same note that have never been sent into one op: it keeps the oldest row's `clientId` and `baseVersion` and the newest payload. "Never sent" is durable state: the worker commits `attempts` and `firstAttemptedAt` for the batch before the request leaves, and compaction skips any row with `attempts > 0`. A response can be lost after the server applied an op; merging a newer payload into that row would make the server return the earlier result for its `clientId` and drop the newer edit.
 
-When an op conflicts, the worker removes every queued op for that note, not only the conflicted one. Those later edits were made on top of the losing local state, and they are already in the local row that the resolver keeps as the conflict copy, so nothing is lost. Resolving the conflict in the Conflicts inbox (keep mine or merge) enqueues one new upsert based on `serverVersion`.
+When an op conflicts, the worker archives the ordered outbox entries in the Conflicts inbox before removing them from delivery. An optional local note snapshot is convenient for display, and the operation archive preserves pending deletes and edits even when the note row is absent. The archive and outbox removal use the same database transaction. If preservation fails, the transaction rolls back. If a response is older than the local version, leave the local projection intact and refresh it from the server during resolution. Resolving a conflict reads the latest canonical version and creates a new operation for the chosen resolution.
 
 `PushWorker` is unique-named with `KEEP`, so a new trigger does not cancel an active push. The worker loops until no sendable row remains, while foreground and periodic recovery cover a missed trigger. `Result.retry()` is only for a run that cannot continue: it reschedules the work with backoff, so it is not a way to fetch the next batch.
 
@@ -367,22 +373,27 @@ override suspend fun doWork(): Result {
             val transient = e.code() == 408 || e.code() == 429 || e.code() >= 500
             return if (transient) Result.retry() else Result.failure()
         }
-        db.withTransaction {
+        val committed = db.withTransaction {
+            if (tokenStore.lastToken != token) return@withTransaction false
             resp.changes.forEach { change ->
                 val local = noteDao.get(change.id)
-                if (local?.dirty == true) {
-                    resolver.handleDownstream(local, change)    // local has unpushed edits
-                } else {
-                    noteDao.upsert(change.toEntity())
+                when {
+                    local != null && change.version <= local.version -> Unit
+                    local?.dirty == true -> resolver.handleDownstream(local, change)
+                    else -> noteDao.upsert(change.toEntity())
                 }
             }
             tokenStore.lastToken = resp.nextToken
+            true
         }
+        if (!committed) return Result.retry()  // another pull advanced the cursor
         token = resp.nextToken
     } while (resp.hasMore)
     return Result.success()
 }
 ```
+
+The server's version increases per note for every change, including a deletion. The pull worker skips changes at or below the known version, including replays of tombstoned notes. Store the cursor in the same Room database as the notes. Its comparison prevents an older in-flight page from replacing an advanced cursor. Serialize cursor resets with pull workers, or validate a separate persisted sync generation when doing a full resync. See [Room transactions](https://developer.android.com/reference/kotlin/androidx/room/package-summary#(androidx.room.RoomDatabase).withTransaction(kotlin.coroutines.SuspendFunction0)) and [offline-first architecture](https://developer.android.com/topic/architecture/data-layer/offline-first).
 
 ### Conflict resolution
 
@@ -395,25 +406,25 @@ Three strategies, picked per record type at design time:
 | **Manual merge** | Anything irreplaceable (long-form, structured data) | Banner: "This note was edited on another device. Keep mine / Keep theirs / Merge" |
 | **CRDT (last-writer-set / RGA)** | Truly concurrent edits to one note | Auto-merge; out of scope for this round |
 
-**Default for this design:** LWW for trivial fields, **manual merge** for body when `serverVersion > baseVersion` AND `local.dirty`. The losing version is preserved as `n_42_conflict_v5` so nothing is destroyed.
+**Default for this design:** LWW for trivial fields and manual merge for conflicting body edits. The inbox retains the local snapshot, if present, and the queued operations that need review.
 
 ```kotlin
 class ConflictResolver {
-    fun handle(conflict: PushConflict) {
-        val local = noteDao.get(conflict.id) ?: return
-        // Save local as a conflict copy
-        noteDao.upsert(local.copy(id = "${conflict.id}_conflict_${local.version}", dirty = false))
-        // Accept server state as the canonical record
-        noteDao.upsert(conflict.serverState.toEntity())
-        // Surface in a "Conflicts" inbox
-        conflictInboxDao.insert(ConflictRecord(conflict.id, local.version, conflict.serverVersion))
+    suspend fun archive(conflict: PushConflict, pending: List<OutboxEntry>) {
+        val local = noteDao.get(conflict.id)
+        // Serialize the nullable snapshot and ordered operations in the inbox's Room tables.
+        conflictInboxDao.save(conflict.clientId, conflict.id, local, pending)
+        if (local == null || conflict.serverVersion >= local.version) {
+            noteDao.upsert(conflict.serverState.toEntity())
+        }
+        // A stale conflict response leaves the newer local projection unchanged.
     }
 }
 ```
 
 ### Tombstones + delete propagation
 
-Deletes are **soft** server-side: the record gets `deleted=true` and stays around for ~30 days so other devices can pull the tombstone. Client mirrors: setting `deleted=true` instead of removing the row, then purging after the next successful pull confirms the tombstone.
+Deletes are **soft** server-side: the record gets `deleted=true` and stays around for ~30 days so other devices can pull the tombstone. Keep that tombstone locally as a version floor even after the next successful pull. If compacting the row, retain its version in a separate durable record and check that floor in the same transaction before applying a change.
 
 ### Protocol evolution: tokens, compaction, tombstones
 
@@ -449,7 +460,7 @@ Offline sync has three version boundaries: the app binary, the local database sc
 | What breaks | Behavior |
 |---|---|
 | App killed mid-push | Outbox rows persist; pending work or a foreground/periodic sweep schedules a retry |
-| Server returns 409 conflict | Resolver writes conflict copy + surfaces in inbox |
+| Server returns 409 conflict | Resolver archives the queued operations and optional local snapshot in the inbox |
 | Token store wiped | Pull falls back to full sync (paginated) |
 | Clock skew (laptop in past) | HLC or server-side timestamp wins |
 | Outbox grows huge (weeks offline) | Push in pages of 100; show "syncing X of Y" |

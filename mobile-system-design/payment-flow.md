@@ -88,6 +88,19 @@ POST /v1/payments/intent
 }
 ```
 
+While provider creation is unresolved, the backend returns HTTP 202 with the order and attempt IDs and a pending state. A signed-in owner can query the current attempt by order ID. A dropped response may leave the client without an attempt ID; the persisted order ID is sufficient to resume reconciliation.
+
+### Recover a create attempt by order
+
+The app calls an owner-scoped, read-only lookup when it has an order ID but no intent ID. The backend authorizes the order against the signed-in user. The response excludes the client secret.
+
+```json
+GET /v1/payments/orders/{orderId}/attempt
+{ "state": "PENDING_CREATE", "orderId": "o_42" }
+```
+
+The lookup returns a pending create, no recorded attempt, or a known intent with its current status and revision. For a known intent it also returns the order revision, which increases when the current attempt changes and prevents an older attempt from replacing it in the local order view. A missing attempt leaves the order recoverable. Offer an explicit retry with the original create key, since a delayed original request could still arrive. Resume only queries state and never presents PaymentSheet automatically. An HTTP error (for example, 429 or 503) or an I/O failure leaves the preparation row pending and lets reconciliation continue with the other orders. Honor the server's retry timing for later refreshes and handle authentication failures through the account session. The backend owns retries and reconciliation of an indeterminate provider result. [Stripe server errors](https://docs.stripe.com/error-low-level#server-errors)
+
 ### Confirm result (server-side, after PSP webhook)
 
 ```json
@@ -100,7 +113,8 @@ GET /v1/payments/intent/{intentId}
 ```
 
 ### Idempotency
-- The **order ID** is the natural idempotency key. The BFF keeps one `orderId` → `intentId` row with a uniqueness rule and reuses that `PaymentIntent` across retries. The row matters because PSP idempotency keys expire: Stripe can prune v1 keys after 24 hours.
+- The BFF commits a create-attempt row before calling the PSP. Keep one unresolved attempt per order, with a stable attempt ID, provider idempotency key, immutable request parameters and a nullable provider intent ID. Reuse the known intent while it can still complete the order. A replacement after confirmed cancellation gets a new attempt identity and key.
+- If the create response is lost, recover the original attempt. With Stripe v1, retry the identical create with its stored key within the documented retention window. A stored 500 can be replayed, and Stripe can prune keys after at least 24 hours. Once key retention is uncertain, stop automatic create retries. Bind the provider object from an authenticated webhook carrying the attempt reference in metadata, or reconcile through the provider's records. Keep an uncorrelated attempt pending for manual review. Compare the expected provider account, order and amount before binding. Treat repeated events for the same intent as idempotent.
 - The `clientSecret` isn't an idempotency token and doesn't rotate on retry. It lets the client complete the payment on that intent, so it stays out of logs and URLs. A failed attempt returns the same intent to `requires_payment_method`, ready to try again.
 - The app sends an `Idempotency-Key` header on `/v1/payments/intent` to prevent the BFF from creating two intents for the same order.
 - Create a new intent only after the old one is known to be dead, for example `canceled`. A timeout never justifies one.
@@ -153,15 +167,16 @@ The repository coordinates authentication, provider UI, backend intent creation,
 
 ```kotlin
 interface CheckoutRepository {
-    suspend fun prepareSheet(ownerId: String, orderId: String): SheetRequest   // Present(clientSecret), or Settled
-    suspend fun reconcile(ownerId: String, intentId: String)                   // updates Room; the UI observes it
+    suspend fun prepareSheet(ownerId: String, orderId: String): SheetRequest   // Present, PendingCreate or Settled
+    suspend fun reconcilePreparingOrder(ownerId: String, orderId: String)
+    suspend fun reconcile(ownerId: String, intentId: String)
 }
 
 sealed class CheckoutOutcome {
     data class Paid(val orderId: String) : CheckoutOutcome()
     data class Declined(val reason: ReasonCode) : CheckoutOutcome()      // same intent can retry
     data class NeedsAction(val intentId: String) : CheckoutOutcome()     // relaunch the SDK flow
-    data class Pending(val intentId: String) : CheckoutOutcome()         // processing or unknown; never "failed"
+    data class Pending(val orderId: String, val intentId: String? = null) : CheckoutOutcome()
     object NeedsInput : CheckoutOutcome()
     object Canceled : CheckoutOutcome()
 }
@@ -176,6 +191,9 @@ sealed class CheckoutOutcome {
 ## 6. Local Storage (Room as audit log)
 
 ```kotlin
+@Entity(tableName = "checkout_preparations", primaryKeys = ["ownerId", "orderId"])
+data class CheckoutPreparationEntity(val ownerId: String, val orderId: String)
+
 @Entity(tableName = "payment_intents")
 data class PaymentIntentEntity(
     @PrimaryKey val intentId: String,
@@ -188,7 +206,7 @@ data class PaymentIntentEntity(
 )
 ```
 
-> We don't store PANs, CVCs, or `clientSecret`s. The Room row exists for: (a) on-launch reconciliation, (b) UX state restoration, (c) audit if a user disputes.
+The preparation row survives a lost create response. While an order has a preparation row and no known intent, the checkout query emits `Pending(orderId)`. It emits the known intent's outcome once that intent is recorded. The DAO methods that save a known intent and remove the preparation marker do both in one transaction. They keep the order's newer attempt and the intent's newer status if a slower response arrives. Store neither card data nor the client secret.
 
 ---
 
@@ -224,20 +242,58 @@ Ambiguous network outcomes become a status-reconciliation problem, not a second 
 // ownerId is fixed when checkout starts. Every call uses that owner's credentials,
 // and the network layer refuses any other token.
 suspend fun prepareSheet(ownerId: String, orderId: String): SheetRequest {
-    val descriptor = api.createIntent(ownerId, idempotencyKey = orderId, body = CreateIntent(orderId))
+    // Save the order reference before contacting the backend, even without an intent ID.
+    dao.recordPreparingIfAbsent(ownerId, orderId)
+    val creation = try {
+        api.createIntent(ownerId, idempotencyKey = orderId, body = CreateIntent(orderId))
+    } catch (e: IOException) {
+        return SheetRequest.PendingCreate(orderId)
+    }
+    val descriptor = when (creation) {
+        is CreateResult.Pending -> return SheetRequest.PendingCreate(orderId)
+        is CreateResult.Ready -> creation.descriptor
+    }
 
     // A retry starts from what the backend knows, so it can't pay an order that already went through.
-    val current = api.status(ownerId, descriptor.intentId)
+    val current = try {
+        api.status(ownerId, descriptor.intentId)
+    } catch (e: IOException) {
+        return SheetRequest.PendingCreate(orderId)
+    }
     when (current.status) {
         NEEDS_INPUT, DECLINED, REQUIRES_ACTION -> Unit
-        else -> return SheetRequest.Settled(descriptor.intentId, current.status)
+        else -> {
+            dao.recordKnownAttempt(ownerId, orderId, current)
+            return SheetRequest.Settled(descriptor.intentId, current.status)
+        }
     }
 
     // Commit before the SDK can move money: if the process dies from here on, reconcile finds this row.
-    dao.upsertConfirming(descriptor.toEntity(ownerId, status = CONFIRMING, revision = current.revision, clientReference = orderId))
+    val confirming = descriptor.toEntity(
+        ownerId, status = CONFIRMING, revision = current.revision, clientReference = orderId
+    )
+    if (!dao.recordConfirmingIfCurrent(ownerId, orderId, current, confirming)) {
+        return SheetRequest.PendingCreate(orderId)   // Room already has a newer answer
+    }
     return SheetRequest.Present(descriptor.intentId, descriptor.clientSecret)
 }
 
+suspend fun reconcilePreparingOrder(ownerId: String, orderId: String) {
+    val attempt = try {
+        api.attemptForOrder(ownerId, orderId)
+    } catch (e: IOException) {
+        return   // keep the preparation row for the next resume or explicit status refresh
+    } catch (e: HttpException) {
+        // Report the HTTP result to the app's session/diagnostics layer and keep the row.
+        return
+    }
+    when (attempt) {
+        OrderAttempt.PendingCreate, OrderAttempt.NotCreated -> Unit
+        is OrderAttempt.Known -> dao.recordKnownAttempt(ownerId, orderId, attempt.status)
+    }
+}
+
+// Only an explicit checkout action may present the sheet.
 fun onPaymentSheetResult(result: PaymentSheetResult) {
     // Completed, Canceled and Failed all lead to the same question for the backend.
     reconcileInFlight()
@@ -259,7 +315,7 @@ private fun enqueuePoll(ownerId: String, intentId: String) =
     workManager.enqueueUniqueWork("poll-$intentId", KEEP, pollWork(ownerId, intentId))
 ```
 
-**Why this is safe:** a timeout or provider 5xx tells us nothing about the charge, so the outcome stays `Pending` and the button stays disabled until the backend answers. We never pay through a different intent, and a retry first checks the current status. Stripe's v1 API replays a saved 500 for a repeated key, so the BFF treats that as unknown too, and looks up the status through its `orderId` row instead of retrying blindly. `isStillMoving` covers a just-confirmed intent or a lagging webhook. Polling backs off and stops after a bounded time: `requires_action` waits for the user and `processing` can last days, so neither ends by polling. Those states wait for a webhook-driven update or the next launch.
+**Why this is safe:** a timeout or provider 5xx tells us nothing about the charge, so the outcome stays `Pending` and the button stays disabled until the backend answers. A retry first checks the current attempt. For an intent with a recorded provider ID, the BFF retrieves that intent. For an ambiguous create with no recorded ID, the BFF follows the durable create-attempt recovery above. In both cases an unknown outcome keeps the order pending. `isStillMoving` covers a just-confirmed intent or a lagging webhook. Polling backs off and stops after a bounded time: `requires_action` waits for the user and `processing` can last days, so neither ends by polling. Those states wait for a webhook-driven update or the next launch.
 
 ### 3DS / SCA challenge
 
@@ -279,7 +335,14 @@ Don't assume the flow survives process death. An Activity Result callback only r
 ```kotlin
 // The ViewModel is created for one ownerId and is cleared when that account signs out.
 val checkout: StateFlow<CheckoutOutcome> =
-    dao.observeByOrder(ownerId, orderId).map { it.toOutcome() }.stateIn(...)
+    dao.observeCheckoutByOrder(ownerId, orderId)
+        .map { state ->
+            when (state) {
+                CheckoutRow.Empty -> CheckoutOutcome.NeedsInput
+                CheckoutRow.Preparing -> CheckoutOutcome.Pending(orderId)
+                is CheckoutRow.Known -> state.intent.toOutcome()
+            }
+        }.stateIn(...)
 
 override fun onResume() {
     super.onResume()
@@ -287,7 +350,9 @@ override fun onResume() {
 }
 
 fun reconcileInFlight() = viewModelScope.launch {
-    // Every non-terminal row for this user: CONFIRMING, REQUIRES_ACTION, PROCESSING, AUTHORIZED.
+    // Creation can be unresolved even before there is an intent to poll.
+    dao.preparingOrders(ownerId).forEach { repo.reconcilePreparingOrder(ownerId, it.orderId) }
+    // Known non-terminal intents: CONFIRMING, REQUIRES_ACTION, PROCESSING, AUTHORIZED.
     dao.inFlightIntents(ownerId).forEach { repo.reconcile(ownerId, it.intentId) }
 }
 ```
@@ -349,7 +414,7 @@ Triggered only when amount > threshold OR risk score from PSP is elevated. This 
 
 | Option | Pros | Cons | Verdict |
 |---|---|---|---|
-| **Order-ID-derived key** | Stable across retries, including a user-initiated retry on the same intent | Backend needs its own `orderId` → `intentId` row, since PSP keys expire | Pick this |
+| **Stable key per order creation attempt** | Stable across retries, including a user-initiated retry on the same intent | Backend needs its own durable attempt record because PSP keys expire | Pick this |
 | Random UUID per attempt | Trivial | Same retry creates two intents | Skip |
 | Server-generated key | Single source of truth | Race during creation | Server still validates |
 
@@ -429,7 +494,8 @@ Triggered only when amount > threshold OR risk score from PSP is elevated. This 
 ## 12. Further Reading
 
 - [weeeBox/mobile-system-design](https://github.com/weeeBox/mobile-system-design) — reference format.
-- [Stripe — Idempotent Requests](https://stripe.com/docs/api/idempotent_requests) — canonical idempotency-key pattern.
+- [Stripe — Idempotent Requests](https://stripe.com/docs/api/idempotent_requests) — key retention and repeated results.
+- [Stripe — Advanced error handling](https://docs.stripe.com/error-low-level#server-errors) — indeterminate server errors and webhook reconciliation.
 - [Stripe Android SDK — PaymentSheet](https://docs.stripe.com/payments/accept-a-payment?payment-ui=mobile&platform=android) — PCI-reducing card capture.
 - [How Payment Intents work](https://docs.stripe.com/payments/paymentintents/lifecycle) — every status, and what a failed attempt returns to.
 - [PSD2 / SCA — what it means for mobile](https://stripe.com/guides/strong-customer-authentication) — challenge flow design.

@@ -147,8 +147,8 @@ The foreground service exists only for user-visible active navigation; ordinary 
 ```kotlin
 class NavSession(private val location: LocationSource, ...) {
     val state: StateFlow<NavState>
-    suspend fun run(route: Route, startStep: Int = 0)   // one owner collects it and cancels it to stop
-    suspend fun restore(): Pair<Route, Int>?            // active route and step saved for this account
+    suspend fun run(request: ActiveNav): Boolean       // true when this request arrives
+    suspend fun restoreLatestRequest(): ActiveNav?
 }
 
 sealed class NavState {
@@ -180,8 +180,16 @@ data class RecentPlace(val ownerId: String, val id: String, val name: String, va
 @Entity(tableName = "saved_places", primaryKeys = ["ownerId", "id"])
 data class SavedPlace(val ownerId: String, val id: String, val label: String, val name: String, val lat: Double, val lng: Double)
 
-@Entity(tableName = "active_nav")
-data class ActiveNav(@PrimaryKey val ownerId: String, val routeJson: String, val stepIndex: Int, val updatedAt: Long)
+@Entity(tableName = "active_nav", primaryKeys = ["ownerId", "commandId"])
+data class ActiveNav(
+    val ownerId: String,
+    val commandId: String,
+    val sequence: Long,    // durable order of accepted commands for this owner
+    val status: NavCommandStatus,  // PENDING, ACTIVE, COMPLETED, SUPERSEDED
+    val routeJson: String,
+    val stepIndex: Int,
+    val updatedAt: Long,
+)
 
 @Entity(tableName = "cached_routes", primaryKeys = ["ownerId", "destinationKey", "cachedAt"])
 data class CachedRoute(val ownerId: String, val destinationKey: String, val routeJson: String, val cachedAt: Long)
@@ -212,21 +220,26 @@ class NavSession @Inject constructor(
     val state = _state.asStateFlow()
 
     private val sampling = MutableStateFlow(Sampling.STRAIGHT_ROAD)
+    private var activeRequest: ActiveNav? = null
     private var activeRoute: Route? = null
     private var currentStep = 0
     private val spokenThresholds = mutableSetOf<Int>()   // reset for each step
     private var offRouteSince: Long? = null
 
     // One owner (the foreground service) collects this and cancels it to stop.
-    suspend fun run(route: Route, startStep: Int = 0) {
-        activate(route, startStep)
-        sampling.flatMapLatest { location.stream(it.intervalMs, it.priority) }
+    suspend fun run(request: ActiveNav): Boolean {
+        activeRequest = request
+        activate(Route.fromJson(request.routeJson), request.stepIndex)
+        return sampling.flatMapLatest { location.stream(it.intervalMs, it.priority) }
             .conflate()                                  // a reroute suspends; skip samples it made stale
-            .takeWhile { _state.value !is NavState.Arrived }
-            .collect { loc -> onLocation(loc) }
+            .firstOrNull { loc ->
+                onLocation(loc)
+                _state.value is NavState.Arrived
+            } != null
     }
 
     private suspend fun onLocation(loc: Location) {
+        val request = activeRequest ?: return
         val route = activeRoute ?: return
         if (loc.accuracy > MAX_USABLE_ACCURACY_M) return     // too poor to judge progress or deviation
         val step = route.steps[currentStep]
@@ -234,15 +247,15 @@ class NavSession @Inject constructor(
         val isLastStep = currentStep == route.steps.lastIndex
 
         if (isLastStep && distanceToTurn < ARRIVAL_THRESHOLD_M) {
-            activeNavDao.clear(owner.id)
-            _state.value = NavState.Arrived(clock.now())     // takeWhile ends sampling
+            activeNavDao.complete(request.ownerId, request.commandId)
+            _state.value = NavState.Arrived(clock.now())     // the owning run stops collecting
             return
         }
 
         if (!isLastStep && distanceToTurn < ADVANCE_TO_NEXT_STEP_M) {
             currentStep++
             spokenThresholds.clear()
-            activeNavDao.updateStep(owner.id, currentStep, clock.now())
+            activeNavDao.updateStep(request.ownerId, request.commandId, currentStep, clock.now())
             announce(route.steps[currentStep].instruction)
         } else {
             UPCOMING_ANNOUNCE_M.firstOrNull { distanceToTurn < it && it !in spokenThresholds }?.let {
@@ -285,13 +298,13 @@ class NavSession @Inject constructor(
         activeRoute = route
         currentStep = startStep
         spokenThresholds.clear()
-        activeNavDao.save(ActiveNav(owner.id, route.toJson(), startStep, clock.now()))
+        val request = requireNotNull(activeRequest)
+        activeNavDao.updateProgress(request.ownerId, request.commandId, route.toJson(), startStep, clock.now())
         val step = route.steps[startStep]
         _state.value = NavState.Navigating(startStep, distanceToTurnM = step.distanceM.toFloat(), etaSec = route.durationSec)
     }
 
-    suspend fun restore(): Pair<Route, Int>? =
-        activeNavDao.get(owner.id)?.let { Route.fromJson(it.routeJson) to it.stepIndex }
+    suspend fun restoreLatestRequest(): ActiveNav? = activeNavDao.claimLatest(owner.id)
 }
 ```
 
@@ -303,29 +316,23 @@ class NavSession @Inject constructor(
 class NavForegroundService : LifecycleService() {
 
     @Inject lateinit var session: NavSession
-    private val requests = MutableStateFlow<NavRequest?>(null)   // keeps only the latest
-    private var lastStartId = 0
+    private class Delivery(val commandId: String?, var startId: Int)
+    private val requests = MutableStateFlow<Delivery?>(null)   // keeps only the latest
 
     override fun onCreate() {
         super.onCreate()
         lifecycleScope.launch {      // one observer, for every route this service runs
             session.state.collect { state ->
                 NotificationManagerCompat.from(this@NavForegroundService).notify(NOTIF_ID, buildNavNotification(state))
-                if (state is NavState.Arrived) stopSelf(lastStartId)   // a newer start keeps the service alive
             }
         }
         lifecycleScope.launch {      // the one controller: never two location collectors
             // collectLatest cancels the running session and waits for it to finish before starting the next.
-            requests.filterNotNull().collectLatest { request ->
-                when (request) {
-                    is NavRequest.Start -> session.run(request.command.route)
-                    NavRequest.Resume -> {
-                        val (route, step) = session.restore() ?: run {
-                            stopSelf(lastStartId)   // redelivered after arrival: nothing left to resume
-                            return@collectLatest
-                        }
-                        session.run(route, step)
-                    }
+            requests.filterNotNull().collectLatest { delivery ->
+                val request = session.restoreLatestRequest()
+                if (request == null || session.run(request)) {
+                    requests.compareAndSet(delivery, null)
+                    stopSelf(delivery.startId)
                 }
             }
         }
@@ -333,7 +340,6 @@ class NavForegroundService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        lastStartId = startId
         try {
             ServiceCompat.startForeground(
                 this, NOTIF_ID,
@@ -346,22 +352,22 @@ class NavForegroundService : LifecycleService() {
             return START_NOT_STICKY
         }
 
-        // A redelivered intent still holds the original route, so it never counts as a new trip.
-        val command = intent?.navCommandOrNull()   // commandId + route
-        val redelivered = flags and START_FLAG_REDELIVERY != 0
+        // Delivery is only a wakeup. The newest durable request owns the route and progress.
+        val commandId = intent?.navCommandOrNull()?.id
         val current = requests.value
-        when {
-            command != null && !redelivered -> {
-                if ((current as? NavRequest.Start)?.command?.id != command.id) requests.value = NavRequest.Start(command)
-            }
-            current == null -> requests.value = NavRequest.Resume
+        if (current != null && current.commandId == commandId) {
+            current.startId = startId
+        } else {
+            requests.value = Delivery(commandId, startId)
         }
         return START_REDELIVER_INTENT
     }
 }
 ```
 
-Commands go through one stable controller rather than a chain of replacement jobs. `cancelAndJoin` is itself cancellable, so a chain could cancel a coroutine that's still waiting for an older session, and start a new collector while the old one was cleaning up. With `collectLatest`, rapid A → B → C commands never overlap: each session starts only after the previous one has finished, and the state flow may skip a command that's already out of date, so the last one always wins.
+Persist each user-accepted command before calling startForegroundService. The app-defined claimLatest reads the largest accepted sequence for the account in one transaction. It promotes a pending command to active and supersedes older commands, or returns the current active row intact so progress resumes. If the newest command is completed, there is no route to resume. Progress and completion update only the row matching the active owner and command ID. Completion retains a terminal record so redelivery cannot restart that command. Repeated enqueue with the same ID preserves its original status and progress. If the process dies after the service received B but before it started the navigation coroutine, redelivery can therefore recover B from the durable request. Use the same command ID when retrying a start.
+
+Commands go through one stable controller rather than a chain of replacement jobs. Completion comes from the running session, which can only call `stopSelf` with the ID associated with its own delivery. The service updates the ID on the main thread when a duplicate belongs to that same run. A different command creates a different delivery object. [Service.stopSelf(startId)](https://developer.android.com/reference/android/app/Service#stopSelf(int)) ignores completion for a superseded start. `cancelAndJoin` is itself cancellable, so a chain could cancel a coroutine that's still waiting for an older session, and start a new collector while the old one was cleaning up. With `collectLatest`, rapid A → B → C commands never overlap: each session starts only after the previous one has finished, and the state flow may skip a command that's already out of date, so the last one always wins.
 
 Persistent notification with current instruction + distance. User can return to nav from any screen.
 

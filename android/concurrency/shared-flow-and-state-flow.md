@@ -259,7 +259,7 @@ Cold flows become hot with `stateIn` or `shareIn`.
 ```kotlin
 val uiState: StateFlow<ProfileUiState> =
     repository.observeProfile()
-        .map(ProfileUiState::Content)
+        .map<Profile, ProfileUiState>(ProfileUiState::Content)
         .catch { emit(ProfileUiState.Error) }
         .stateIn(
             scope = viewModelScope,
@@ -267,6 +267,8 @@ val uiState: StateFlow<ProfileUiState> =
             initialValue = ProfileUiState.Loading
         )
 ```
+
+The repository exposes a `Flow<Profile>`. Set the result type of `map` to `ProfileUiState` so `catch` can emit the sibling `Error` state after an upstream failure.
 
 ```kotlin
 val livePrices: SharedFlow<Price> =

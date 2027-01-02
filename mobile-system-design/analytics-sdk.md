@@ -84,11 +84,11 @@ Analytics is a durable, privacy-gated delivery pipeline: feature code emits type
 object Analytics {
     fun init(context: Context, config: AnalyticsConfig)
     fun track(event: AnalyticsEvent)
-    fun identify(userId: String, traits: Map<String, Any> = emptyMap())
+    suspend fun identify(userId: String, traits: Map<String, Any> = emptyMap())
     fun alias(newId: String, previousId: String)
-    fun reset()                          // signs out: flush, then rotate anonId
-    fun deleteLocalData()                // drops queued events (consent withdrawal)
-    fun setConsent(consent: Consent)
+    suspend fun reset()                  // invalidates the generation and rotates the anonymous ID
+    suspend fun deleteLocalData()        // clears pending analytics data
+    suspend fun setConsent(consent: Consent) // closes admission and purges obsolete-generation rows
     fun flush()                          // forces immediate flush
 }
 
@@ -171,13 +171,13 @@ internal class EventQueue @Inject constructor(private val dao: EventDao) {
 ## 6. Local Storage
 
 ```kotlin
-@Entity(tableName = "events", indices = [Index("ts")])
+@Entity(tableName = "events", indices = [Index(value = ["generation", "ts"])])
 data class EventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String, val propertiesJson: String,
     val contextJson: String, val category: Int,
     val userId: String?, val anonId: String,
-    val sessionId: String, val ts: Long
+    val generation: Long, val sessionId: String, val ts: Long
 )
 ```
 
@@ -193,19 +193,22 @@ data class EventEntity(
 
 ```kotlin
 object Analytics {
-    private lateinit var queue: EventQueue
+    private lateinit var admission: AnalyticsAdmission
     private lateinit var interceptors: List<EventInterceptor>
     private lateinit var scope: CoroutineScope
 
+    private lateinit var scheduler: FlushScheduler
+
     fun track(event: AnalyticsEvent) {
+        val ctx = admission.snapshot()  // immutable identity, consent and generation at call time
         scope.launch {
-            val ctx = currentEventContext()
-            var processed: AnalyticsEvent? = event
-            for (i in interceptors) {
-                processed = i.intercept(processed!!, ctx) ?: return@launch
+            var processed = event
+            for (interceptor in interceptors) {
+                processed = interceptor.intercept(processed, ctx) ?: return@launch
             }
-            queue.enqueue(processed.toEntity(ctx))
-            scheduler.onEventEnqueued()
+            if (admission.enqueueIfCurrent(ctx.generation, processed.toEntity(ctx))) {
+                scheduler.onEventEnqueued()
+            }
         }
     }
 }
@@ -213,12 +216,14 @@ object Analytics {
 
 `scope` is a `SupervisorJob` + `Dispatchers.IO`. The caller's coroutine is never blocked.
 
+The app-supplied admission store exposes an immutable in-memory snapshot to callers and serializes queue admission, identity changes and consent changes. The persisted generation is the authority for admission. Once a revocation or reset transition starts, finish the generation update and row purge in one database transaction, then publish the matching in-memory snapshot before releasing the gate. Complete that bounded commit-and-publish section even if the caller cancels. A commit failure leaves the old generation in storage. Persist a revocation request before acknowledging it and block admission on startup while a recorded revocation is unresolved. If recording the revocation itself fails, return the failure and keep the running process closed to new admissions. Reconcile against the authoritative consent setting before enabling collection again. A stale in-memory context can prepare an event but cannot authorize a queue insert or network handoff. After restart, load the persisted generation before accepting events. Each row keeps its originating identity and generation; account switches and consent changes invalidate old delayed events. This example conservatively discards pending events from an obsolete generation. Signing in from an anonymous session keeps the generation and pending events when the anonymous ID and consent stay the same. Those events keep their captured anonymous identity. The server links them when it receives the alias. A switch between signed-in accounts, sign-out, or a change in consent advances the generation. A flush batch uses one captured identity, so previously anonymous events are never relabeled with the new user's credentials.
+
 ### Interceptors
 
 ```kotlin
-class ConsentInterceptor(private val consentSource: () -> Consent) : EventInterceptor {
+class ConsentInterceptor : EventInterceptor {
     override suspend fun intercept(event: AnalyticsEvent, ctx: EventContext): AnalyticsEvent? {
-        val c = consentSource()
+        val c = ctx.consent
         return when (event.category) {
             Category.MARKETING -> if (c.marketing) event else null
             Category.PRODUCT -> if (c.product) event else null
@@ -228,7 +233,7 @@ class ConsentInterceptor(private val consentSource: () -> Consent) : EventInterc
 }
 
 class PiiRedactionInterceptor : EventInterceptor {
-    private val sensitiveKeys = setOf("email", "phone", "ssn", "cardNumber")
+    private val sensitiveKeys = setOf("email", "phone", "ssn", "cardnumber")
     override suspend fun intercept(event: AnalyticsEvent, ctx: EventContext): AnalyticsEvent =
         event.copy(properties = event.properties.mapValues { (k, v) ->
             if (k.lowercase() in sensitiveKeys) "<redacted>" else v
@@ -274,12 +279,14 @@ fun flushRequest(): OneTimeWorkRequest =
 
 ### Worker
 
+The app-supplied upload gate checks the batch generation and the applicable consent categories again immediately before handing the request to the transport. It serializes that handoff with revocation and tracks in-flight calls for cancellation. Revocation closes admission, removes obsolete rows, and cancels tracked calls where possible. It cannot retract bytes handed to the network or records the server already received. Handle server-side deletion separately. The transport uses the identity associated with the admitted batch.
+
 ```kotlin
 @HiltWorker
 class FlushWorker @AssistedInject constructor(
     @Assisted ctx: Context, @Assisted params: WorkerParameters,
     private val queue: EventQueue,
-    private val api: AnalyticsApi,
+    private val admission: AnalyticsAdmission,
     private val workManager: WorkManager,
     private val diagnostics: AnalyticsDiagnostics,
 ) : CoroutineWorker(ctx, params) {
@@ -291,7 +298,8 @@ class FlushWorker @AssistedInject constructor(
             val batch = queue.takeBatch(limit = batchSize)   // read only; deleted after the server acks
             if (batch.isEmpty()) return Result.success()
             try {
-                api.upload(EventBatch(events = batch.toWire(), sentAt = clock.now()))
+                val request = admission.startUploadIfCurrent(batch) ?: return@repeat
+                request.await()
                 queue.delete(batch.map { it.id })
             } catch (t: IOException) {
                 return Result.retry()         // network error
@@ -320,7 +328,7 @@ class FlushWorker @AssistedInject constructor(
 }
 ```
 
-`ExistingWorkPolicy.KEEP` does nothing while the unique work is pending or running, so a follow-up enqueued with `KEEP` from inside the worker would be dropped, and the leftover events would wait for the 30-minute periodic fallback instead of the ~30 s target. `APPEND_OR_REPLACE` chains the follow-up after the current run instead.
+`ExistingWorkPolicy.KEEP` does nothing while the unique work is pending or running, so a follow-up enqueued with `KEEP` from inside the worker would be dropped, and the leftover events would wait for the 30-minute periodic fallback instead of the ~30 s target. `APPEND_OR_REPLACE` chains the follow-up after the current run instead. If a generation change makes the current batch ineligible, skip that iteration and read again. A new generation can already have events waiting, and the bounded loop still checks whether it needs to chain another flush.
 
 ### At-least-once semantics
 
@@ -445,7 +453,7 @@ class SessionTracker(private val processLifecycleOwner: ProcessLifecycleOwner) {
 ## 10. Follow-up Questions
 
 > **Q: User signs out — what happens to pending events?**
-> `reset()` flushes the queue if online, clears identity, generates new `anonId`. Server links the events to the previous user via `userId` already stamped on each event.
+> Reset invalidates the outgoing generation, purges its pending events, clears identity and creates a new anonymous ID. An upload the transport already accepted may complete for its original identity.
 
 > **Q: What's the largest event payload to allow?**
 > Server-defined; typically 32 KB. Client-side, fail-fast on `track()` if properties exceed; drop with a `analytics_oversize_dropped` diagnostic.

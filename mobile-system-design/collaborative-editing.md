@@ -176,7 +176,7 @@ class DocumentModel internal constructor(private val crdt: CrdtInstance) {
 data class DocumentEntity(
     val accountId: String,
     val docId: String,
-    val crdtSnapshotBytes: ByteArray,   // serialized CRDT state, including its state vector
+    val crdtSnapshotBytes: ByteArray,   // full merged CRDT update bytes
     val snapshotSavedAt: Long,
     val openedAt: Long
 )
@@ -191,7 +191,7 @@ data class OpLogRow(
 )
 ```
 
-CRDT snapshot plus op log is the durable state, and the snapshot can lag by the debounce window, so a row stays until a committed snapshot contains it. That applies to acked and remote ops too: an offline restart has no server to get them back from, and a local edit typed after a remote op depends on that op. Yjs's own `y-indexeddb` persistence works the same way, logging every update and compacting later. The outbox is the rows with `needsSend = true`.
+The CRDT snapshot and op log together hold the durable state. A row stays until a committed snapshot represents its complete update and it no longer needs sending. That applies to acked and remote ops too: an offline restart has no server to get them back from, and a local edit typed after a remote op depends on that op. Yjs's own `y-indexeddb` persistence works the same way, logging every update and compacting later. The outbox is the rows with `needsSend = true`.
 
 Documents and op rows belong to one account: a cached snapshot must not open for someone whose access was never checked, and queued edits must not go out under another user's token. Reads filter by `accountId`. Sign-out warns if any row still needs sending, then deletes that account's rows. `clientId` identifies a replica session, not a user: Yjs creates a new one per session and warns that two live documents sharing one can corrupt the document, so a relaunch gets a new id and old rows keep theirs.
 
@@ -205,6 +205,8 @@ Documents and op rows belong to one account: a cached snapshot must not open for
 
 ```kotlin
 suspend fun applyLocalEdit(edit: LocalEdit) = modelLock.withLock {   // one writer at a time
+    ensureLoaded()
+    needsReload = true
     // 1. Apply to the in-memory model — not shown yet
     val op = documentModel.applyLocal(edit.toCrdtOp())
     // 2. Persist op log entry — durable
@@ -219,6 +221,7 @@ suspend fun applyLocalEdit(edit: LocalEdit) = modelLock.withLock {   // one writ
     ))
     // 3. Show it — UI updates via Flow
     content.value = documentModel.snapshot()
+    needsReload = false
     // 4. Send via socket — if connected
     if (socket.isConnected) {
         socket.send(op.toWire(currentDocId))
@@ -228,18 +231,22 @@ suspend fun applyLocalEdit(edit: LocalEdit) = modelLock.withLock {   // one writ
 }
 ```
 
-The order matters: apply → persist → show → send. A crash before (2) loses an edit the user never saw; a crash after it replays from the op log. A Room transaction wouldn't help here, because it can't roll back the in-memory model, an emission or a socket send. If the insert throws, the model holds an op that isn't durable, so close the editor with an error and reopen from snapshot plus outbox.
+Apply the edit in memory, then persist it before updating the UI or sending it. A crash before the database commit loses only an edit the user never saw. After the commit, recovery can replay it from the op log. If application or insertion is interrupted, rebuild the model from the durable snapshot and the entire log before using it again. The dirty flag is set before mutation or persistence and cleared after publishing the completed model.
 
 ### Snapshot debouncing
 
 ```kotlin
-class SnapshotScheduler @Inject constructor(
+class SnapshotScheduler(
     private val dao: DocumentDao,
+    private val opLogDao: OpLogDao,
     private val db: AppDatabase,
-    private val model: DocumentModel,
-    private val modelLock: Mutex,
-    private val scope: CoroutineScope,
+    private val crdt: CrdtUpdateCodec,
+    private val accountId: String,
+    private val docId: String,
+    private val clock: Clock,
+    scope: CoroutineScope,
 ) {
+    private val batchSize = 128
     private val touches = MutableSharedFlow<Unit>(
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -257,19 +264,26 @@ class SnapshotScheduler @Inject constructor(
     suspend fun flush() = writeSnapshot()   // from ON_STOP and close()
 
     private suspend fun writeSnapshot() = writeLock.withLock {   // one save at a time, in order
-        val (bytes, covered) = modelLock.withLock {
-            // Every op log row is already in the model, so these rows are in `bytes`
-            model.serialize() to opLogDao.settledRows(accountId, currentDocId)   // needsSend = false
-        }
+        val settled = opLogDao.settledBatch(accountId, docId, limit = batchSize)
+        if (settled.isEmpty()) return@withLock
+        val previous = dao.snapshot(accountId, docId) ?: crdt.emptyUpdate()
+        val bytes = crdt.mergeUpdates(listOf(previous) + settled.map { it.opBytes })
         db.withTransaction {
-            dao.upsert(accountId, currentDocId, bytes, clock.now())
-            opLogDao.delete(covered)
+            dao.upsert(accountId, docId, bytes, clock.now())
+            opLogDao.deleteSettledById(settled.map { it.identity() })
         }
+        if (settled.size == batchSize) touch()
     }
 }
 ```
 
-Writing the whole CRDT snapshot on every keystroke is wasteful. Debounce 2s. Sustained typing keeps pushing the write back, which is safe because the op log provides durability between snapshot saves. `writeLock` covers the whole save, so a slow scheduled write can't overwrite a newer `flush()`. A row is deleted in the same transaction that commits a snapshot containing it, so a crash leaves either the old snapshot and the row, or the new snapshot without it. An ack that lands during a save just leaves its row for the next one; `flush()` writes when the user leaves. A `SharedFlow` is used because a `StateFlow` of `true` can't re-emit `true`, and clearing it after a write would discard a `touch()` that arrived during that write.
+Compact the **durable updates** directly. `CrdtUpdateCodec.mergeUpdates` has the semantics of Yjs `mergeUpdates`: its output is a single replayable update that includes the struct and deletion information from every input, even when a dependency arrives later. Use the same supported update format for the previous snapshot and op rows. If the codec cannot preserve an update or merging fails, keep the prior snapshot and the rows. Treat the example's `(accountId, docId, clientId, clock)` as an immutable envelope identity. The CRDT state vector alone cannot establish that all parts of a wire update, including deletions, are represented. [Yjs document updates](https://docs.yjs.dev/api/document-updates), [Yjs internals](https://github.com/yjs/yjs/blob/main/INTERNALS.md)
+
+`settledBatch` selects a bounded number of rows with `needsSend = false` for this account and document, ordered by creation time with an identity tie-breaker. Bound individual update size at ingestion. `deleteSettledById` deletes only those exact primary keys and checks `needsSend = false` again. Updating the snapshot and deleting the selected rows happen in one transaction. Rows outside the batch, including a concurrent insert or a newly acknowledged row, stay in the log until a later save includes their bytes. The batch provides all operation identities needed for the commit. Merging reduces log overhead. Yjs `mergeUpdates` does not garbage-collect deleted content. Deleted text can stay in the binary snapshot, causing it to grow.
+
+Periodically load the durable snapshot and a captured, bounded batch of settled updates into a `Y.Doc` with garbage collection enabled. Encode a replacement only when the document has integrated all dependencies and deletion information from the snapshot and batch. If dependencies are still missing, preserve the original update bytes instead of compacting from the loaded document. Serialize this pass with other snapshot writers. Replace the snapshot and delete only the exact, still-settled rows represented in the new encoding, in the same transaction. Rows added or acknowledged later stay in the log. A garbage-collected snapshot can shrink local storage. Retention in old database pages, replicas, and backups is a separate concern. [Room withTransaction](https://developer.android.com/reference/kotlin/androidx/room/package-summary)
+
+Debounce compaction for 2 seconds and use a single scheduler per open account and document. The write lock serializes each read, merge, and commit against other saves. Live model operations use their own lock. Close and join the scheduler before switching editors or purging account data. A full batch schedules another pass, and a flush on stop or close makes one pass. Anything left over stays durable in the log. Use a buffered `SharedFlow` to carry touches that arrive during a save.
 
 ### Remote op handling
 
@@ -277,11 +291,14 @@ Writing the whole CRDT snapshot on every keystroke is wasteful. Debounce 2s. Sus
 socket.incomingFrames.collect { frame ->
     when (frame) {
         is Frame.Op -> modelLock.withLock {
-            // needsSend = false; ignored if the row exists, so an echo can't clear a local op's flag
+            ensureLoaded()
+            needsReload = true
+            // An echo cannot clear an existing local row's needsSend flag.
             opLogDao.insertIgnore(frame.op.toLogRow(accountId, needsSend = false))
+            snapshotScheduler.touch()
             documentModel.applyRemote(frame.op)
             content.value = documentModel.snapshot()
-            snapshotScheduler.touch()
+            needsReload = false
         }
         is Frame.Presence -> presenceTracker.update(frame)
         is Frame.Ack -> {
@@ -292,32 +309,45 @@ socket.incomingFrames.collect { frame ->
 }
 ```
 
-The CRDT library handles concurrent ops correctly — local and remote ops can be applied in any order and converge to the same state. Ops from the state vector sync below arrive the same way, so they're logged too. A repeated ack updates no row and is harmless.
+If apply is interrupted after the insert commits, the update is durable in the log or in a compacted snapshot. A surviving editor must rebuild before accepting another edit or advertising its state vector. The same recovery handles a process restart. A persistent replay error stops editing and surfaces the error while retaining the stored data. Ops from state-vector sync use the same log path. A repeated ack leaves the settled state unchanged.
 
 ### Open after a restart
 
 ```kotlin
-suspend fun loadModel(docId: String) {
-    documentModel = DocumentModel.from(documentDao.snapshot(accountId, docId))
-    // Ops newer than the snapshot, acked or not, exist only in the op log
-    opLogDao.all(accountId, docId).forEach { documentModel.applyRemote(it.toOp()) }
-    content.value = documentModel.snapshot()
+// Initialize to true for each editor. Access under modelLock.
+private var needsReload = true
+
+private suspend fun ensureLoaded() {
+    if (!needsReload) return
+    val (snapshot, rows) = db.withTransaction {
+        documentDao.snapshot(accountId, currentDocId) to opLogDao.all(accountId, currentDocId)
+    }
+    val recovered = DocumentModel.from(snapshot)
+    rows.forEach { recovered.applyRemote(it.toOp()) }
+    documentModel = recovered
+    content.value = recovered.snapshot()
+    needsReload = false
 }
+
+suspend fun loadModel() = modelLock.withLock { ensureLoaded() }
 ```
 
-Load first, so the document is complete offline and the state vector sent on connect includes everything on this device. This relies on the model, not the log, for the merge: order doesn't matter, and replaying a row the snapshot already contains is a no-op.
+Read the snapshot and log from the same database view. Two independent reads could see an old snapshot and then miss its covered rows if a save commits between those reads. Restore the snapshot as a CRDT update and replay all retained rows, including unacked local rows. Repeated updates are idempotent.
 
 ### Reconnect + state vector sync
 
 ```kotlin
 suspend fun onReconnect() {
-    val sv = documentModel.stateVector()
+    val sv = modelLock.withLock {
+        ensureLoaded()
+        documentModel.stateVector()
+    }
     socket.send(Frame.SyncRequest(docId = currentDocId, stateVector = sv))
     // Server responds with deltas the client doesn't have yet
 }
 ```
 
-The state vector compactly represents "what ops I've seen." Server computes the diff and sends only missing ops.
+A state vector describes the next expected struct clock for each replica. The server uses it to compute the update diff. [Yjs state-vector sync](https://docs.yjs.dev/api/document-updates)
 
 ### Outbox flush on reconnect
 
@@ -384,7 +414,8 @@ This buys continuity, not durability, because the op log already holds every edi
 | Network drops mid-edit | Outbox persists; flush on reconnect; UI keeps working |
 | App killed by OEM | On relaunch, snapshot loads, the op log re-applies locally, then unacked rows go to the server; CRDT idempotency saves us |
 | Crash after an ack, before a snapshot | The acked row is still in the op log, so the edit is there even offline |
-| Crash during a snapshot save | The transaction rolls back: old snapshot, rows kept |
+| Crash during a snapshot save | A rollback leaves the previous snapshot and all rows. A commit durably includes every deleted row in the merged update |
+| Remote apply interrupted after log commit | Rebuild from the durable snapshot and retained log before using the model again |
 | Slow save overlaps `flush()` | `writeLock` runs them in order; the newer one writes last |
 | Account signs out | Warn if edits are unsent, then delete that account's rows; the next account can't read or send them |
 | Document grew very large | Split it into separately loaded parts, such as Yjs subdocuments; a single CRDT document has to load before it can merge |

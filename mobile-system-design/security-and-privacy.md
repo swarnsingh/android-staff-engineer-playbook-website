@@ -419,17 +419,19 @@ Gate every category through `Consent`. Default `false` for non-essential.
 ### Delete-my-data
 
 ```kotlin
-suspend fun handleDeleteRequest() {
-    api.deleteAccount()                    // server cascade
-    db.clearAllTables()                    // local Room
-    tokenVault.clear()                    // local secrets and dependent ciphertext
-    notifierClear.cancelAll()              // active notifications
-    workManager.cancelAllWork()            // pending workers
-    auth.signOut()                          // session
+suspend fun handleDeleteRequest(session: AccountSession) {
+    // Persist an account-scoped intent and fence off normal writes and uploads.
+    val deletion = deletionCoordinator.begin(session)
+    // Reconcile a lost server response with the same deletion operation ID.
+    if (accountApi.confirmDeletion(deletion) == DeletionStatus.CONFIRMED) {
+        deletionCoordinator.finish(deletion)
+    }
 }
 ```
 
-Document this flow. Audit annually. Reach for the same code path as the GDPR delete endpoint.
+The app-defined deletion coordinator records the account and session generation before suspension. Worker and repository writes check that generation in the same transaction as the write. The deletion request has its own captured account credential or server-issued operation handle. It never reads the next account's active session. If the outcome is uncertain, retain the pending record so the next startup can reconcile it.
+
+After confirmed server deletion, finish idempotently: cancel work tagged with the deleted account, clear only its rows, tokens and notifications, and invalidate that session if it is still active. Cancellation of a worker is best-effort, so the generation fence stays closed until cleanup completes. If the server definitively rejects deletion, reconcile the recorded request before re-enabling the account. See [cancelling work by tag](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work#cancelling) and [account deletion requirements](https://support.google.com/googleplay/android-developer/answer/13327111).
 
 ### Lock-screen visibility
 

@@ -45,33 +45,39 @@ If we use a `RemoteMediator`, we add a **Local Bookshelf** (Room Database) next 
 ## Internal Mechanics
 
 ### 1. The PagingSource
-You must implement `load()` and `getRefreshKey()`.
+You must implement `load()` and `getRefreshKey()`. This endpoint numbers pages from 1, calculates the offset as `(page - 1) * limit`, and fills each page until it runs out of users. Keep the request limit fixed so each key always refers to the same slice of the ordered results. Paging's requested `params.loadSize` is a hint. For example, a refresh can request 60 items and an append can request 20, while this source returns one server page per call.
 
 ```kotlin
+internal const val USERS_PAGE_SIZE = 20
+
 class UserPagingSource(
     private val api: NetworkApi
-) : PagingSource<Int, User>() { // <KeyType, ValueType>
+) : PagingSource<Int, User>() {
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, User> {
         return try {
-            // If key is null, load Page 1
             val currentPage = params.key ?: 1
-            
-            // params.loadSize tells you how many items the Pager wants
-            val response = api.getUsers(page = currentPage, limit = params.loadSize)
-            
+            val response = api.getUsers(page = currentPage, limit = USERS_PAGE_SIZE)
+
             LoadResult.Page(
                 data = response.users,
                 prevKey = if (currentPage == 1) null else currentPage - 1,
-                nextKey = if (response.users.isEmpty()) null else currentPage + 1
+                nextKey = if (response.users.size < USERS_PAGE_SIZE) null else currentPage + 1
             )
         } catch (e: Exception) {
             LoadResult.Error(e)
         }
     }
-    // ... getRefreshKey omitted for brevity
+
+    override fun getRefreshKey(state: PagingState<Int, User>): Int? {
+        val anchor = state.anchorPosition ?: return null
+        val page = state.closestPageToPosition(anchor) ?: return null
+        return page.prevKey?.plus(1) ?: page.nextKey?.minus(1)
+    }
 }
 ```
+
+A short page ends pagination under this endpoint's contract. A fully filled last page can require one extra request that returns an empty page. Refresh uses the page nearest the last accessed item when a neighboring key is available. A null refresh key falls back to page 1.
 
 ### 2. The Pager and Flow
 In the ViewModel, we construct the `Pager`.
@@ -79,7 +85,7 @@ In the ViewModel, we construct the `Pager`.
 ```kotlin
 val usersFlow: Flow<PagingData<User>> = Pager(
     config = PagingConfig(
-        pageSize = 20,          // How many items per page
+        pageSize = USERS_PAGE_SIZE,
         prefetchDistance = 5,   // Trigger next page when 5 items from the bottom
         enablePlaceholders = false
     ),

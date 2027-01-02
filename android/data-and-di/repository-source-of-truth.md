@@ -115,7 +115,9 @@ suspend fun renameNote(noteId: NoteId, newTitle: String) {
 }
 ```
 
-The transaction ties user-visible state to the durable sync operation. If the process dies after the transaction, WorkManager can still drain the outbox later.
+The transaction ties user-visible state to the durable sync operation. The enqueue is a separate operation. A process can die after the commit and before enqueue persists, and `KEEP` can ignore a wakeup while the active worker exits after its final empty scan.
+
+Register an independent periodic sweep during application setup. On foreground and in that sweep, check for pending rows and schedule the same unique drain when needed. The worker reads its input from the durable outbox and reuses each row's operation ID after a retry. A sweep recovers missed wakeups when WorkManager next runs under its constraints. Until periodic work has been registered, the next foreground reconciliation is the recovery path. See the [offline sync write path](../../mobile-system-design/offline-sync.md#write-path-online-or-offline-same-code) and [WorkManager's unique-work policies](https://developer.android.com/develop/background-work/background-tasks/persistent/how-to/manage-work#conflict-resolution).
 
 ## Merge Semantics
 

@@ -13,9 +13,9 @@ ARM64 kernels can use 4 KB or 16 KB pages. Larger pages mean fewer TLB misses an
 
 At staff level the second bullet is an *inventory problem*: most large apps have 30–80 `.so` files, and the long tail comes from transitive dependencies nobody on the team chose deliberately.
 
-## 3. The two alignment requirements
+## 3. ELF and APK alignment
 
-Compliance is two separate properties, and both must hold:
+Check ELF load alignment and APK packaging separately. On device, read-only protection of relocations can also expose a linker layout issue.
 
 1. **ELF LOAD-segment alignment** — every `.so` must be linked with 16 KB max-page-size so its LOAD segments show `align 2**14` (or higher):
 
@@ -31,7 +31,9 @@ zipalign -v -c -P 16 4 app-release.apk
 # must print: Verification successful
 ```
 
-Toolchain versions that make this automatic:
+3. **RELRO protection boundary** — inspect the program headers using llvm-readelf -Wl. When GNU_RELRO shares a writable LOAD with following writable data, VirtAddr + MemSiz for GNU_RELRO must land on a 16 KB boundary. Otherwise page protection can cover writable data. A library without RELRO or one with RELRO isolated in its own LOAD does not have that shared-segment condition. See [Android's RELRO examples](https://developer.android.com/guide/practices/page-sizes#relro-flag).
+
+Toolchain versions that make LOAD and ZIP alignment automatic:
 
 | Tool | Version | Effect |
 |---|---|---|
@@ -90,7 +92,7 @@ with zipfile.ZipFile(apk) as archive, tempfile.TemporaryDirectory() as directory
 subprocess.run(["zipalign", "-c", "-P", "16", "4", str(apk)], check=True)
 ```
 
-A tool failure, unrecognized output or missing LOAD segment fails this gate. Fresh temporary files prevent a previous artifact's libraries from satisfying it. Validate the parser against the pinned LLVM output, and run it on generated APKs for every supported 64-bit configuration, not only the AAB container. Packaging/alignment is still separate from runtime tests.
+This sample checks LOAD and ZIP alignment only. Also inspect RELRO layout for native release candidates, including vendor libraries. A tool failure, unrecognized output or missing LOAD segment fails the sample gate. Fresh temporary files prevent a previous artifact's libraries from satisfying it. Validate the parser against the pinned LLVM output, and run it on generated APKs for every supported 64-bit configuration, not only the AAB container. Packaging/alignment is still separate from runtime tests.
 
 
 

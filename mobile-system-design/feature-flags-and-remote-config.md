@@ -57,10 +57,11 @@ flowchart TD
     Memory --> Caller["Typed flag evaluation"]
     Bootstrap --> Fetch["Background fetch"]
     Fetch --> Validate["Validate schema, signature, and targeting"]
-    Validate --> Persist["Atomically persist new snapshot"]
+    Validate --> Accept["Check scope and revision"]
+    Accept --> Persist["Atomically persist accepted snapshot"]
     Persist --> Policy{"Activation policy"}
     Policy -->|"live-safe"| Memory
-    Policy -->|"next session"| Disk
+    Policy -->|"session or cold start"| Memory
 ```
 
 Startup never waits for the network: callers receive a last-known-good immutable snapshot, while a validated background fetch is activated live only when the flag's policy permits it.
@@ -87,12 +88,18 @@ GET /v1/flags?appVer=4.12.1&os=14&country=IN&locale=en-IN&deviceTier=mid
     "max_retry": { "type": "int", "value": 5 },
     "feed_layout": { "type": "string", "value": "grid", "variant": "B" }
   },
+  "scopeKey": "opaque-evaluation-scope",
+  "revision": 42,
   "evaluatedAt": 1750000000,
   "stickyBucketSeed": "9f2c…e1"
 }
 ```
 
 `stickyBucketSeed` is a hash of the user id, used for client-side sticky bucketing of new flags; the raw id never leaves the server.
+
+Each response is a complete snapshot for its evaluation scope. The client and server agree on an opaque scope key covering the environment, subject or anonymous assignment identity, and every input that can change targeting, such as app version, locale, and tier. The fetcher validates the returned scope against the captured request context. Keep cache entries partitioned by this key, without storing raw account identifiers in the flag cache.
+
+The server assigns a nonnegative revision that increases with each change in evaluated values for that scope, including removals and rollbacks. Equal revisions must represent equal configuration within a scope. Replicas return the revision of the data they actually evaluated, and revisions remain monotonic across server restarts. `evaluatedAt` is diagnostic metadata. A deliberate rollback deploys the old values under a newer revision.
 
 ### Caller API (typed)
 
@@ -146,8 +153,8 @@ flowchart LR
     Repo --> Refresh["Background refresher"]
     Refresh --> API["Flags API"]
     API --> Validate["Validator"]
-    Validate --> Disk
-    Validate -->|"live-safe atomic swap"| Flow
+    Validate --> Accept["Scope and revision check"]
+    Accept --> Disk
 ```
 
 One repository owns persistence, refresh, validation, and publication, preventing features from fetching remote configuration or observing partially updated values independently.
@@ -173,18 +180,26 @@ class FlagSet internal constructor(private val raw: Map<String, RawFlag>) {
 
 ## 6. Local Storage
 
-Use DataStore (Proto for typed, Preferences for simple):
+Use a DataStore record keyed by scope. This example uses JSON serialization for typed snapshots.
 
 ```kotlin
 // Snapshot serialized via kotlinx.serialization
 @Serializable
-data class FlagsSnapshot(val flags: Map<String, RawFlag>, val fetchedAt: Long)
+data class FlagsSnapshot(
+    val revision: Long,
+    val flags: Map<String, RawFlag>,
+    val evaluatedAt: Long,
+) {
+    companion object {
+        val EMPTY = FlagsSnapshot(revision = -1, flags = emptyMap(), evaluatedAt = 0)
+    }
+}
 
 @Serializable
 data class RawFlag(val type: String, val value: JsonElement, val variant: String?)
 ```
 
-Saved atomically via DataStore's `updateData { it.copy(...) }`. No partial writes.
+`FlagsStore.read(key)` reads one entry from DataStore, returning `EMPTY` only when that scope has no entry. `write(key, snapshot)` updates the entry and its revision together with DataStore's `updateData`. A successful return means the write is durable. This example has one repository and one writer in one app process. A pre-revision cache entry can supply matching-scope fallback values with the sentinel revision `-1`; the first validated snapshot establishes the watermark. Discard legacy entries whose scope cannot be established. [DataStore updateData](https://developer.android.com/reference/androidx/datastore/core/DataStore)
 
 ---
 
@@ -192,7 +207,46 @@ Saved atomically via DataStore's `updateData { it.copy(...) }`. No partial write
 
 > *I'd pick this as the deep dive because it covers: synchronous read API, async refresh, atomic apply policy, offline fallback, exposure tracking, and the type-safety story — the parts that decide whether the system is usable.*
 
-### Bootstrap (on app start)
+### Fetch failure boundary
+
+The fetcher turns HTTP errors, transport failures, absent bodies, malformed payloads, and rejected validation into a missing candidate. For Retrofit, wire `requestBody` to the nullable `await()` extension on an endpoint returning `Call<String?>`, and register the scalars converter for the raw string. This overload throws `HttpException` for non-2xx responses and returns `null` when a successful response has no body. Decode the response as `FlagsResponse`, for example with `Json { ignoreUnknownKeys = true; explicitNulls = false }` to allow new metadata and omitted nullable fields such as `variant`. The non-null `scopeKey` has no default, so a missing key fails decoding. Compare the returned key with the captured request scope before passing the snapshot to payload validation. The DataStore record and evaluation code continue to use `FlagsSnapshot`. Cancellation and failed internal checks propagate to the caller.
+
+```kotlin
+@Serializable
+data class FlagsResponse(
+    val scopeKey: String,
+    val revision: Long,
+    val flags: Map<String, RawFlag>,
+    val evaluatedAt: Long,
+)
+
+class FlagsFetcher(
+    private val requestBody: suspend (EvaluationContext) -> String?, // Retrofit Call<String?>.await()
+    private val decode: (String) -> FlagsResponse,                   // kotlinx.serialization
+    private val isValid: (FlagsSnapshot, EvaluationContext) -> Boolean,
+) {
+    suspend fun fetchValidatedOrNull(context: EvaluationContext): FlagsSnapshot? {
+        val body = try {
+            requestBody(context) ?: return null
+        } catch (failure: HttpException) {
+            return null // Record the HTTP status for diagnostics.
+        } catch (failure: IOException) {
+            currentCoroutineContext().ensureActive()
+            return null // Record the transport failure.
+        }
+        val response = try {
+            decode(body)
+        } catch (failure: IllegalArgumentException) {
+            return null // Record the decoding failure.
+        }
+        if (response.scopeKey != context.scopeKey) return null
+        val candidate = FlagsSnapshot(response.revision, response.flags, response.evaluatedAt)
+        return candidate.takeIf { isValid(it, context) }
+    }
+}
+```
+
+### Bootstrap and serialized activation
 
 ```kotlin
 class DefaultFlagsRepository @Inject constructor(
@@ -204,54 +258,82 @@ class DefaultFlagsRepository @Inject constructor(
     private val scope: CoroutineScope,
 ) : FlagsRepository {
 
+    private class EvaluationSession(
+        val context: EvaluationContext,
+        var accepted: FlagsSnapshot,
+        var active: Map<String, RawFlag>,
+    )
+
+    private val gate = Mutex()
     private val _flags = MutableStateFlow(FlagSet.EMPTY)
     override val flags = _flags.asStateFlow()
-    private var active: FlagsSnapshot = FlagsSnapshot.EMPTY   // raw snapshot behind _flags
-    private val pendingSnapshot = MutableStateFlow<FlagsSnapshot?>(null)
+    private var session: EvaluationSession? = null
+    private val launchValues = mutableMapOf<String, Map<String, RawFlag>>()
 
-    private fun publish(snapshot: FlagsSnapshot) {
-        active = snapshot
-        _flags.value = evaluator.evaluate(snapshot, context.snapshot())
-    }
+    override suspend fun bootstrap() = setEvaluationContext(context.snapshot())
 
-    override suspend fun bootstrap() {
-        // Phase 1: synchronous-from-disk
-        publish(store.read())
-
-        // Phase 2: async refresh (does not block bootstrap)
+    // The lifecycle owner calls this in order for account and targeting changes.
+    suspend fun setEvaluationContext(next: EvaluationContext) {
+        gate.withLock {
+            if (session?.context?.scopeKey == next.scopeKey) return
+            session = null
+            _flags.value = FlagSet.EMPTY
+            val cached = store.read(next.scopeKey)
+            val cold = launchValues.getOrPut(next.scopeKey) {
+                cached.flags.filterKeys { definitions.applyPolicy(it) == ApplyPolicy.NEXT_LAUNCH }
+            }
+            val initial = cached.flags.filterKeys {
+                definitions.applyPolicy(it) != ApplyPolicy.NEXT_LAUNCH
+            } + cold
+            session = EvaluationSession(next, cached, initial)
+            _flags.value = evaluator.evaluate(initial, next)
+        }
         scope.launch { refresh() }
     }
 
     override suspend fun refresh() {
-        runCatching { fetcher.fetch(context.snapshot()) }
-            .onSuccess { resp ->
-                val candidate = FlagsSnapshot(resp.flags, resp.evaluatedAt)
-                store.write(candidate)
-                val changed = candidate.changedKeys(active)
-                if (changed.all { definitions.applyPolicy(it) == ApplyPolicy.LIVE }) {
-                    // Only kill switches changed: apply now. The newest response supersedes any
-                    // older staged snapshot, so drop it; otherwise the next session would apply
-                    // stale values and roll the kill switch back.
-                    publish(candidate)
-                    pendingSnapshot.value = null
-                } else {
-                    // Kill switches still apply now; other flags wait for the session boundary.
-                    publish(active.withLiveFlagsFrom(candidate, definitions))
-                    pendingSnapshot.value = candidate   // replaces any older staged snapshot
+        val request = gate.withLock { session } ?: return
+        val candidate = fetcher.fetchValidatedOrNull(request.context) ?: return
+        gate.withLock {
+            if (session !== request || candidate.revision <= request.accepted.revision) return
+            currentCoroutineContext().ensureActive()
+            val active = project(request, candidate) { it == ApplyPolicy.LIVE }
+            val evaluated = evaluator.evaluate(active, request.context)
+            withContext(NonCancellable) {
+                try {
+                    store.write(request.context.scopeKey, candidate)
+                } catch (failure: IOException) {
+                    // Log the write failure. Keep the last accepted snapshot.
+                    return@withContext
                 }
+                request.accepted = candidate
+                request.active = active
+                _flags.value = evaluated
             }
-            .onFailure { /* log, keep current */ }
-    }
-
-    fun onAppForegrounded() {
-        // Apply pending snapshot at session boundary
-        pendingSnapshot.value?.let {
-            publish(it)
-            pendingSnapshot.value = null
         }
     }
+
+    suspend fun onAppForegrounded() = gate.withLock {
+        val current = session ?: return@withLock
+        val active = project(current, current.accepted) { it != ApplyPolicy.NEXT_LAUNCH }
+        val evaluated = evaluator.evaluate(active, current.context)
+        current.active = active
+        _flags.value = evaluated
+    }
+
+    private fun project(
+        current: EvaluationSession,
+        candidate: FlagsSnapshot,
+        applyNow: (ApplyPolicy) -> Boolean,
+    ): Map<String, RawFlag> =
+        current.active.filterKeys { !applyNow(definitions.applyPolicy(it)) } +
+            candidate.flags.filterKeys { applyNow(definitions.applyPolicy(it)) }
 }
 ```
+
+Fetches can overlap. The mutex covers scope changes, revision checks, durable writes, publication, and foreground activation. Each request captures the current session instance, so a response from an earlier activation is discarded even if the user switches away and back to the same scope. Caller cancellation can stop the fetch or waiting for the gate. Once the disk commit starts, the small `NonCancellable` block finishes persistence and publication together from the repository's point of view. A process restart loads the committed record as its starting point. [Coroutine Mutex](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines.sync/-mutex/), [withContext](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/with-context.html)
+
+A scope change clears the old public values before reading the new scope. If that read fails, defaults remain in use and refresh waits until the lifecycle owner retries the scope load successfully. This preserves the existing durable watermark through a read failure.
 
 ### Apply policy
 
@@ -267,16 +349,16 @@ Encoded in the flag definition itself:
 val killUploadDirty = bool("kill_upload_dirty", default = false, applyPolicy = ApplyPolicy.LIVE)
 ```
 
-When a live flag's value changes mid-session, `_flags` updates immediately; other changes wait in `pendingSnapshot` until the next session boundary. The pending snapshot always holds the newest response, so it can never roll a kill switch back.
+An accepted snapshot applies live changes as soon as its write succeeds. At the foreground boundary, the same accepted snapshot supplies both live and next-session values. A response accepted after that boundary stages its next-session values for the following boundary. Projection replaces the applicable subset, including removals, so absent keys return to their typed defaults. Next-launch values stay fixed at the first load for each scope in the current process, even across scope switches. A cold start takes all values from the last accepted snapshot.
 
 ### Evaluator
 
 ```kotlin
 class Evaluator @Inject constructor() {
-    fun evaluate(snapshot: FlagsSnapshot, ctx: EvaluationContext): FlagSet {
+    fun evaluate(flags: Map<String, RawFlag>, ctx: EvaluationContext): FlagSet {
         // Server is the primary evaluator; the client mostly enforces targeting that came pre-filtered.
         // For client-side sticky bucketing of variants without server round-trip:
-        val resolved = snapshot.flags.mapValues { (key, raw) ->
+        val resolved = flags.mapValues { (key, raw) ->
             if (raw.type == "variant" && raw.variant == null) {
                 val bucket = stickyBucket(key, ctx.userId)
                 raw.copy(variant = pickVariant(key, bucket))
@@ -384,7 +466,7 @@ The lifecycle separates availability from freshness: cached flags make startup d
 | Server returns malformed JSON | Drop response, keep current; log |
 | Disk file corrupted | Drop, use defaults; let fetch repair |
 | Schema mismatch (new field) | Ignore unknown fields, use defaults |
-| Two `refresh()` calls race | Single-flight in repository |
+| Two `refresh()` calls race | The locked revision check discards late older or duplicate responses for the current scope |
 
 ---
 
@@ -480,6 +562,8 @@ The lifecycle separates availability from freshness: cached flags make startup d
 
 ## 12. Further Reading
 
+- [Retrofit nullable body await](https://raw.githubusercontent.com/square/retrofit/trunk/retrofit/src/main/java/retrofit2/KotlinExtensions.kt) and the [scalars converter](https://raw.githubusercontent.com/square/retrofit/trunk/retrofit-converters/scalars/src/main/java/retrofit2/converter/scalars/ScalarsConverterFactory.java) — raw response strings, HTTP errors, and cancellation.
+- [kotlinx.serialization JSON decoding](https://kotlinlang.org/api/kotlinx.serialization/kotlinx-serialization-json/kotlinx.serialization.json/-json/decode-from-string.html) — documented decoding failures. [Required fields](https://kotlinlang.org/api/kotlinx.serialization/kotlinx-serialization-core/kotlinx.serialization/-missing-field-exception/) remain required when [ignoring unknown keys](https://kotlinlang.org/api/kotlinx.serialization/kotlinx-serialization-json/kotlinx.serialization.json/-json-builder/ignore-unknown-keys.html) or [allowing omitted nullable fields](https://kotlinlang.org/api/kotlinx.serialization/kotlinx-serialization-json/kotlinx.serialization.json/-json-builder/explicit-nulls.html).
 - [GrowthBook](https://www.growthbook.io/) — open-source flag/experimentation platform with mobile SDK.
 - [Firebase Remote Config](https://firebase.google.com/docs/remote-config) — vendor reference.
 - [Statsig SDK design](https://docs.statsig.com/) — modern vendor.

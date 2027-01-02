@@ -91,7 +91,7 @@ This is ideal for custom padding, alignment, offsets, and baseline-aware text pl
 
 ## `Layout`
 
-Use `Layout` when you need to measure and place multiple children.
+Use `Layout` when you need to measure and place multiple children. This row treats negative overlap as zero and limits overlap between adjacent children to the narrower child's width. Each child's start and end are at or after the previous child's corresponding edges. It reports a width within the parent's constraints, so children can extend beyond its bounds when the requested row is too wide. `placeRelative` anchors the first child at the start in either layout direction.
 
 ```kotlin
 @Composable
@@ -101,24 +101,27 @@ fun OverlappingRow(
     content: @Composable () -> Unit
 ) {
     Layout(modifier = modifier, content = content) { measurables, constraints ->
-        val overlapPx = overlap.roundToPx()
+        val overlapPx = overlap.roundToPx().coerceAtLeast(0)
         val placeables = measurables.map { measurable ->
             measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
         }
 
-        val width = placeables.foldIndexed(0) { index, acc, placeable ->
-            acc + placeable.width - if (index == 0) 0 else overlapPx
-        }.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val offsets = IntArray(placeables.size)
+        for (index in 1 until placeables.size) {
+            val previous = placeables[index - 1]
+            val current = placeables[index]
+            val sharedWidth = minOf(overlapPx, previous.width, current.width)
+            offsets[index] = offsets[index - 1] + previous.width - sharedWidth
+        }
 
-        val height = placeables.maxOfOrNull { it.height }
-            ?.coerceIn(constraints.minHeight, constraints.maxHeight)
-            ?: constraints.minHeight
+        val contentWidth = (offsets.lastOrNull() ?: 0) + (placeables.lastOrNull()?.width ?: 0)
+        val contentHeight = placeables.maxOfOrNull { it.height } ?: 0
+        val width = contentWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+        val height = contentHeight.coerceIn(constraints.minHeight, constraints.maxHeight)
 
         layout(width, height) {
-            var x = 0
             placeables.forEachIndexed { index, placeable ->
-                placeable.placeRelative(x, 0)
-                x += placeable.width - if (index == 0) 0 else overlapPx
+                placeable.placeRelative(offsets[index], 0)
             }
         }
     }
