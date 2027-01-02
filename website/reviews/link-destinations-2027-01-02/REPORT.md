@@ -19,8 +19,9 @@ Until now the local checks proved only that a link's target exists. With every i
 
 - **A copy of the site with the 13 internal ANR links sent to `/android/compose/stability/`:** `check_links.py` and the previous `check_navigation.mjs` passed. The new static check and the new Chrome check each reported all 13 with their page and label.
 - **Every Chrome run repeats the proof** in three ways: a wrong address, a script that redirects the click, and the wrong chapter served at the right address. The run fails unless all 13 are caught each time.
+- **Not too strict either.** An ANR link to an unmapped section of the right chapter is only listed as unreviewed, and every Chrome run confirms that it is accepted. A section that a script adds to a link is still caught.
 - **Every link at once:** with all links pointed at one wrong existing page, all 12,489 changed links were reported. With all section links pointed at another section of the right page, all 9,253 were reported.
-- **The checker's own tests:** 15 unit tests. Each of 13 deliberate faults put into the checker made them fail.
+- **The checker's own tests:** 16 unit tests. Each of 13 deliberate faults put into the checker made them fail.
 
 ## What is covered
 
@@ -55,6 +56,6 @@ All but the first are in original chapters, so they would be fixed in the source
 ## Other local checks
 
 - `dev.py figures` (268 original and 197 teaching models) and `dev.py frames` (283 pages at 1440px): no problems.
-- `dev.py ci`: 118 website tests, 33 docs tests, 74 Java examples, the docs check and 18 of 18 script syntax checks.
+- `dev.py ci`: 119 website tests, 33 docs tests, 74 Java examples, the docs check and 18 of 18 script syntax checks.
 - Six browser audits: browser 299 of 299 pages with 8,956 code checks and 1,763 Q&A pairs, Binder 560, motion 13, refinement 69, UX 278, Q&A tampering 31.
 - No network, paid service, install or CI setting was used or changed.

@@ -120,6 +120,12 @@ class DestinationsTest(unittest.TestCase):
         self.assertEqual(sorted(result['unreviewed']), ['"ANR" leads to the right chapter, android/performance/anrs, but its section "Overview" has no entry',
                                                         '"logging" leads to observability/logging', '"read more" leads to android/compose/stability'])
 
+    def test_only_an_unreviewed_section_may_differ_in_chrome(self):
+        plan = self.check(link('android/performance/anrs', 'ANR', 'overview') + link('android/performance/anrs', 'ANRs') + link('android/performance/jank', 'slow frames budget', 'budget'))['plan']
+        allowed = {c['label']: c['anySection'] for c in plan if c['place'] == 'text'}
+        self.assertEqual(allowed, {'ANR': True, 'ANRs': False, 'slow frames budget': False})
+        self.assertEqual([c['label'] for c in plan if c.get('anySection')], ['ANR'])
+
     def test_a_page_entry_settles_an_ambiguous_label_in_reading_order(self):
         mapping = {**MAPPING, 'pages': {'android/performance/jank': {'Logging': ['android/compose/logging', 'observability/logging']}}}
         first, second = link('android/compose/logging', 'Logging'), link('observability/logging', 'Logging')

@@ -302,7 +302,8 @@ class Site:
                         review[flag].append(name)
                 if want is not None and place not in OWN_PAGE:
                     plan.append({'page': name, 'place': place, 'label': label, 'nth': nth, 'to': want.page, 'title': m.titles[want.page],
-                                 'section': want.section, 'anchors': self.anchors(want, place), 'why': why})
+                                 'section': want.section, 'anchors': self.anchors(want, place), 'why': why,
+                                 'anySection': bool(went[1]) and not want.section})   # listed as unreviewed, so not a fault in Chrome
         self.topic_list(problems, counts, plan)
         if '' in m.titles:
             plan.append({'page': next(iter(m.topics)), 'place': 'topic list start', 'group': 'all', 'label': 'Choose a learning path →', 'nth': 0, 'to': '', 'title': m.titles[''], 'section': None, 'anchors': [], 'why': 'navigation'})

@@ -77,7 +77,8 @@ async function everyLink(page, site, items) {
   const expected = plan.linksOnPage[items[0].page], extra = links === expected ? [] : [{ ...items[0], why: `a script changed the number of links on this page from ${expected} to ${links}, so some are not checked` }];
   return extra.concat(items.flatMap((item, i) => {
     const at = went[i], path = item.to ? `${site.base}${item.to}/` : site.base;
-    const why = !at ? 'the link is not on the page' : at.path !== path || at.anchor && !item.anchors.includes(at.anchor) || !at.anchor && item.section ? `leads to ${name(site, at.path, at.anchor && '#' + at.anchor)}` : null;
+    const section = item.anySection || (item.section ? item.anchors.includes(at?.anchor) : !at?.anchor);
+    const why = !at ? 'the link is not on the page' : at.path !== path || !section ? `leads to ${name(site, at.path, at.anchor && '#' + at.anchor)}` : null;
     return why ? [{ ...item, why }] : [];
   }));
 }
@@ -200,6 +201,12 @@ const proofs = await Promise.all(controls.map(async ([how, change, visible]) => 
   // Only a landing can notice that the right address shows the wrong chapter.
   return { how, links: anr.length, caughtByAddress: visible ? caught(wrong) : 'not possible', caughtByLanding: caught(landedWrong) };
 }));
+// The other way round: a section that the mapping does not mention is only listed as unreviewed, so it must be accepted
+// on the right chapter, unless a script added it to a link that has none.
+const sections = await serve(distDir, html => html.replace(href(plan.base, ANR), m => m + '#overview'));
+const listed = await run(sections, anr.map(c => ({ ...c, anySection: true })), anr.map(c => ({ ...c, anySection: true })), 1);
+const added = await run(sections, anr, [], 1);
+sections.close();
 
 const site = await serve(distDir);
 const { wrong, landedWrong, clicks, landed } = await run(site, plan.clicks, landings, WORKERS);
@@ -209,6 +216,8 @@ const describe = f => `${f.page || 'home page'}: ${f.place} link "${f.label}"${f
 const problems = [...new Set([...wrong, ...landedWrong].map(describe))].sort();
 if (!anr.length) problems.push('the plan has no ANR link, so the check cannot prove that it can fail');
 for (const p of proofs) for (const [step, n] of [['the address step', p.caughtByAddress], ['the landing step', p.caughtByLanding]]) if (n !== p.links && n !== 'not possible') problems.push(`this check is not reliable: when ${p.how}, ${step} caught ${n} of ${p.links} ANR links`);
+if (listed.wrong.length || listed.landedWrong.length) problems.push(`this check is too strict: it refused ${listed.wrong.length + listed.landedWrong.length} ANR links to an unreviewed section of the right chapter`);
+if (added.wrong.length !== anr.length) problems.push(`this check is not reliable: when a section was added to ANR links that have none, it caught ${added.wrong.length} of ${anr.length}`);
 if (clicks !== plan.clicks.length || landed !== landings.length) problems.push(`check incomplete: ${clicks} of ${plan.clicks.length} links clicked, ${landed} of ${landings.length} landings`);
 const places = {}; for (const c of plan.clicks) places[c.place] = (places[c.place] || 0) + 1;
 const result = { done: true, ok: !problems.length, base: plan.base, links: plan.counts.links, matched: plan.counts.matched, flaggedLinks: plan.counts.review || 0, clicks, places, landings: landed, destinationsOpened: new Set(landings.map(c => c.to)).size, review: plan.review, unreviewed: plan.unreviewed, proofs, problems };
